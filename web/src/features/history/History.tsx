@@ -17,7 +17,12 @@ const WINDOWS: readonly (readonly [number, string])[] = [
   [720, "30 days"],
 ];
 
-const KINDS = ["woke", "sleep", "wake_failed", "sleep_failed", "rejected", "preempt", "went_down", "back_online", "startup"] as const;
+const KINDS = [
+  "woke", "sleep", "wake_failed", "sleep_failed", "rejected", "preempt", "resumed",
+  "went_down", "back_online", "auto_restart", "restart_gave_up", "restart_failed",
+  "alert_model_down", "alert_model_recovered", "alert_agent_offline", "alert_agent_recovered",
+  "alert_delivery_failed", "startup",
+] as const;
 
 export function History() {
   const [hours, setHours] = useState(24);
@@ -88,7 +93,7 @@ function Events() {
           </select>
           <select className="input" aria-label="Filter by event" value={kind} onChange={(e) => { setKind(e.target.value); }}>
             <option value="">All events</option>
-            {KINDS.map((k) => <option key={k} value={k}>{k.replace("_", " ")}</option>)}
+            {KINDS.map((k) => <option key={k} value={k}>{k.replaceAll("_", " ")}</option>)}
           </select>
         </div>
         {events.error ? <Alert notice={{ kind: "error", text: events.error }} /> : null}
@@ -103,7 +108,7 @@ function Events() {
                   <tr key={`${e.t}-${i}`}>
                     <td className="primary dim">{dateTime(new Date(e.t * 1000).toISOString())}</td>
                     <td data-label="Model">{e.model ?? "router"}</td>
-                    <td data-label="Event"><span className="action-chip">{e.kind.replace("_", " ")}</span></td>
+                    <td data-label="Event"><span className="action-chip">{e.kind.replaceAll("_", " ")}</span></td>
                     <td data-label="Detail" className="dim">{e.detail}</td>
                   </tr>
                 ))}

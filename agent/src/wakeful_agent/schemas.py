@@ -19,6 +19,9 @@ class ContainerOut(BaseModel):
     oom_killed: bool
     created_at: str
     started_at: str | None
+    command: str | None = (
+        None  # the docker run command it was made with (None: made before this was kept)
+    )
 
 
 class LogsOut(BaseModel):
@@ -61,3 +64,26 @@ class HealthOut(BaseModel):
 
     ok: bool
     version: str
+
+
+class SeenContainer(BaseModel):
+    """Any container on this server, ours or not: just enough to see what is in the way."""
+
+    name: str
+    image: str
+    running: bool
+    ports: list[int]  # host ports it publishes
+    managed: bool  # created by this agent
+
+
+class PreflightOut(BaseModel):
+    """What is already using this server's ports (checked before a container is created)."""
+
+    listening_ports: list[int]
+    containers: list[SeenContainer]
+
+
+class PreviewOut(BaseModel):
+    """The command a container with these settings would be created with."""
+
+    command: str

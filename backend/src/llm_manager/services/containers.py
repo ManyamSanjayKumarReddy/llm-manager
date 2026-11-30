@@ -11,22 +11,37 @@ The rules that keep the scheduler and the containers consistent:
 """
 
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 
-from llm_manager.core.errors import DomainError, InvalidInputError, NotFoundError
+from llm_manager.core.errors import (
+    DomainError,
+    InvalidInputError,
+    NotFoundError,
+    UnavailableError,
+)
 from llm_manager.core.models_config import ModelSpec
 from llm_manager.db.models import ManagedModel, Server
 from llm_manager.engine import Diagnosis, Manager, State
-from llm_manager.schemas.containers import ContainerCreate, ContainerOut, HostOut, LogsOut
+from llm_manager.schemas.containers import (
+    CommandPreview,
+    ContainerCreate,
+    ContainerOut,
+    HostOut,
+    LogsOut,
+    PreflightFinding,
+    PreflightOut,
+)
 from llm_manager.schemas.models import ModelCreate
 from llm_manager.services.agents import AgentClient
 from llm_manager.services.audit import AuditService
 from llm_manager.services.logreason import failure_reason, last_line
 from llm_manager.services.models import ModelService
+from llm_manager.services.preflight import evaluate
 from llm_manager.services.servers import ServerService
 
 log = logging.getLogger(__name__)
@@ -180,6 +195,61 @@ class ContainerService:
             await agent.call("GET", f"/containers/{container}/logs", params={"tail": tail})
         )
 
+    @staticmethod
+    def _payload(body: ContainerCreate) -> dict[str, Any]:
+        """What the agent is sent: the container's settings, with the secrets in the clear."""
+        payload = body.model_dump(exclude={"register_as"}, exclude_none=True)
+        for secret in ("api_key", "hf_token"):
+            if secret in payload:
+                payload[secret] = payload[secret].get_secret_value()
+        return payload
+
+    async def preview(self, server_name: str, body: ContainerCreate) -> CommandPreview:
+        """The docker run command these settings would create (secrets hidden). Creates nothing."""
+        _, agent = await self._agent(server_name)
+        raw = await agent.call("POST", "/containers/preview", json=self._payload(body))
+        return CommandPreview(**raw)
+
+    async def preflight(
+        self,
+        server_name: str,
+        *,
+        port: int,
+        name: str | None,
+        gpus: Sequence[int],
+        memory_share: float,
+    ) -> PreflightOut:
+        """Before creating a container: is the port free, the name unused, is there GPU memory?"""
+        server, agent = await self._agent(server_name)
+        try:
+            seen = await agent.call("GET", "/preflight")
+        except NotFoundError:  # an agent from before this check existed
+            finding = PreflightFinding(
+                level="warning",
+                code="agent",
+                message="This server's agent is too old to check ports. Update the agent to "
+                "turn the check on.",
+            )
+            return PreflightOut(checked=False, ok=True, findings=[finding])
+        try:
+            host = await agent.call("GET", "/host")
+        except DomainError:
+            host = None  # ports and names can still be checked
+        model_ports = {
+            found: row.name
+            for row in await ManagedModel.filter(server=server)
+            if (found := _url_port(row.url)) is not None
+        }
+        return evaluate(
+            port=port,
+            name=name,
+            gpus=list(gpus),
+            memory_share=memory_share,
+            preflight=seen,
+            host=host,
+            model_ports=model_ports,
+        )
+
     async def create(
         self, server_name: str, body: ContainerCreate, *, actor: str, ip: str | None
     ) -> ContainerOut:
@@ -191,11 +261,9 @@ class ContainerService:
             )
         if body.register_as is not None:
             await self._models.ensure_name_free(body.register_as.name, body.register_as.served_name)
-        payload = body.model_dump(exclude={"register_as"}, exclude_none=True)
-        for secret in ("api_key", "hf_token"):
-            if secret in payload:
-                payload[secret] = payload[secret].get_secret_value()
-        raw = await agent.call("POST", "/containers", json=payload, change=True, long=True)
+        raw = await agent.call(
+            "POST", "/containers", json=self._payload(body), change=True, long=True
+        )
         await self._audit.record(
             actor,
             "container.create",
@@ -244,8 +312,28 @@ class ContainerService:
             actor, f"container.{verb}", target=f"{server_name}/{container}", ip=ip
         )
         if model is not None:
+            # A person stopping a container is not a crash: it must not be brought back by itself.
+            # Remembered in the database, so it also holds after Wakeful restarts or fails over.
+            stopped = verb == "stop"
+            if model.stopped_by_admin != stopped:
+                await ManagedModel.filter(id=model.id).update(stopped_by_admin=stopped)
+            self._manager.hold(model.name, stopped)
             await self._manager.refresh(model.name)
         return self._out(raw, model)
+
+    async def restart_for_model(self, spec: ModelSpec) -> bool:
+        """Restart a crashed model's container by itself (the scheduler's auto-recovery).
+
+        Returns False when nothing was tried because its agent is not connected.
+        """
+        if spec.container is None:
+            return False
+        try:
+            _, agent = await self._agent(spec.server)
+            await agent.call("POST", f"/containers/{spec.container}/restart", change=True)
+        except (UnavailableError, InvalidInputError):
+            return False  # no agent, or it is not connected: no attempt is used up
+        return True
 
     async def start(
         self, server_name: str, container: str, *, actor: str, ip: str | None

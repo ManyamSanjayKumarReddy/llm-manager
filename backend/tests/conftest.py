@@ -202,6 +202,13 @@ async def make_stack(db: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
             "min_awake_s",
             "preempt_after_s",
             "reaper_interval_s",
+            "resume_hold_s",
+            "continue_streams",
+            "buffer_streams",
+            "auto_restart_max",
+            "alerts_enabled",
+            "alert_after_minutes",
+            "alert_webhook_url",
         }
         engine_opts = {
             "queue_timeout_s": 10.0,
@@ -238,7 +245,9 @@ async def make_stack(db: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
         settings = Settings(
             _env_file=None, database_url="unused", **cast("dict[str, Any]", settings_opts)
         )
-        dispatch = Dispatch({PORTS[n]: f.app for n, f in fakes.items()})
+        dispatch = Dispatch(
+            {PORTS[n]: f.app for n, f in fakes.items()}, {PORTS[n]: f.raw for n, f in fakes.items()}
+        )
         hub = Hub()
         backend = httpx.AsyncClient(transport=TunnelRouter(hub, dispatch))
         app = create_app(settings, config, http_client=backend, hub=hub, manage_orm=False)

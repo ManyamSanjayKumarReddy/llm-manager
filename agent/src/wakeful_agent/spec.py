@@ -10,6 +10,7 @@ fixture ``tests/golden_commands.json`` keeps the two in step.
 
 import os
 import re
+import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
@@ -23,6 +24,9 @@ MANAGED_LABEL = "wakeful.managed"
 LABEL_PORT = "wakeful.port"
 LABEL_GPUS = "wakeful.gpus"
 LABEL_MODEL = "wakeful.model"
+LABEL_COMMAND = (
+    "wakeful.command"  # the command that made the container, secrets hidden, newlines as \\n
+)
 CACHE_MOUNT = "/root/.cache/huggingface"
 
 _NAME = r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$"
@@ -88,6 +92,52 @@ class RunCommand:
     argv: list[str]
     env: dict[str, str] = field(default_factory=dict)
     port: int = 0
+    text: str = ""  # the same command for people to read: line breaks, secrets shown as ********
+
+
+_HIDDEN = "********"
+_QUOTED_BY_DOCKER = re.compile(
+    r'^"device=[0-9,]+"$'
+)  # docker wants these quotes in the value itself
+
+
+def _word(token: str) -> str:
+    return token if _QUOTED_BY_DOCKER.match(token) else shlex.quote(token)
+
+
+def render_command(argv: list[str], secret_names: set[str]) -> str:
+    """The ``docker run`` command as people would type it: one option per line, secrets hidden.
+
+    Only for display and for the label that remembers it; the real call never goes through a shell.
+    """
+    words: list[str] = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "-e" and i + 1 < len(argv) and argv[i + 1] in secret_names:
+            words.append(f"-e {argv[i + 1]}={_HIDDEN}")
+            i += 2
+            continue
+        takes_value = arg.startswith("-") and "=" not in arg and arg != "-d"
+        if takes_value and i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+            words.append(f"{arg} {_word(argv[i + 1])}")
+            i += 2
+            continue
+        words.append(_word(arg))
+        i += 1
+    first, rest = words[:2], words[2:]  # "docker run -d" stays on the first line
+    lines = [" ".join(["docker", *first]), *rest]
+    return " \\\n  ".join(lines)
+
+
+def encode_label(text: str) -> str:
+    """Label values are one line: line breaks become the two characters backslash-n."""
+    return text.replace("\n", "\\n")
+
+
+def decode_label(value: str) -> str:
+    """The command back from a label value: the two characters backslash-n are line breaks."""
+    return value.replace("\\n", "\n")
 
 
 def _check_secret(label: str, value: SecretStr | None) -> str | None:
@@ -198,4 +248,7 @@ def build_run(spec: ContainerSpec, settings: Settings) -> RunCommand:
         argv += ["--enable-auto-tool-choice", "--tool-call-parser", spec.tool_parser]
     argv += extra
     argv += ["--host", "0.0.0.0", "--port", "8000"]  # noqa: S104 - inside the container
-    return RunCommand(argv=argv, env=env, port=spec.port)
+    text = render_command(argv, set(env))
+    at = argv.index(f"{LABEL_MODEL}={spec.model}") + 1  # the command is remembered on the container
+    argv[at:at] = ["--label", f"{LABEL_COMMAND}={encode_label(text)}"]
+    return RunCommand(argv=argv, env=env, port=spec.port, text=text)

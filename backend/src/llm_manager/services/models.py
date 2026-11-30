@@ -39,6 +39,19 @@ class ModelStore:
         rows = await ManagedModel.all().prefetch_related("server").order_by("name")
         return {row.name: _to_spec(row) for row in rows}
 
+    @staticmethod
+    async def stopped_by_admin() -> set[str]:
+        """Models whose container a person stopped: the scheduler leaves them alone."""
+        rows = await ManagedModel.filter(stopped_by_admin=True)
+        return {row.name for row in rows}
+
+    @classmethod
+    async def restore_holds(cls, manager: Manager) -> None:
+        """Tell a starting scheduler which containers a person stopped (not crashed)."""
+        for name in await cls.stopped_by_admin():
+            if name in manager.models:
+                manager.hold(name, True)
+
 
 def _refused(response: httpx.Response | None) -> bool:
     """Did the container answer 401/403, i.e. object to the API key?"""

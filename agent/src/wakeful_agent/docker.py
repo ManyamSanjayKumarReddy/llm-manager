@@ -8,12 +8,21 @@ import asyncio
 import json
 import logging
 import os
+import re
 from typing import Any, Protocol
 
 from wakeful_agent.errors import AgentError, NotFoundError
-from wakeful_agent.schemas import ContainerOut
+from wakeful_agent.schemas import ContainerOut, SeenContainer
 from wakeful_agent.settings import Settings
-from wakeful_agent.spec import LABEL_GPUS, LABEL_MODEL, LABEL_PORT, MANAGED_LABEL, RunCommand
+from wakeful_agent.spec import (
+    LABEL_COMMAND,
+    LABEL_GPUS,
+    LABEL_MODEL,
+    LABEL_PORT,
+    MANAGED_LABEL,
+    RunCommand,
+    decode_label,
+)
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +32,10 @@ _MAX_ERROR_CHARS = 600
 
 class Docker(Protocol):
     """What the agent needs from Docker (a fake stands in for it in tests)."""
+
+    async def seen(self) -> list[SeenContainer]:
+        """Every container on the server (read-only: name, image, published ports)."""
+        ...
 
     async def list(self) -> list[ContainerOut]:
         """Every managed container."""
@@ -100,7 +113,20 @@ def parse_inspect(item: dict[str, Any]) -> ContainerOut:
         oom_killed=bool(state.get("OOMKilled")),
         created_at=str(item.get("Created", "")),
         started_at=started,
+        command=decode_label(labels[LABEL_COMMAND]) if labels.get(LABEL_COMMAND) else None,
     )
+
+
+_PUBLISHED = re.compile(r":(\d+)(?:-(\d+))?->")
+
+
+def published_ports(text: str) -> list[int]:
+    """Host ports from docker's ``Ports`` column ("0.0.0.0:8025->8000/tcp, :::8025->8000/tcp")."""
+    found: set[int] = set()
+    for first, last in _PUBLISHED.findall(text or ""):
+        low, high = int(first), int(last or first)
+        found.update(range(low, min(high, low + 1000) + 1))
+    return sorted(found)
 
 
 class CliDocker:
@@ -148,6 +174,28 @@ class CliDocker:
             return []
         data = json.loads(out or b"[]")
         return [d for d in data if (d.get("Config") or {}).get("Labels", {}).get(MANAGED_LABEL)]
+
+    async def seen(self) -> list[SeenContainer]:
+        """All containers, read with ``docker ps`` (only names, images and ports leave here)."""
+        out = await self._ok("ps", "-a", "--no-trunc", "--format", "{{json .}}")
+        managed = {c.name for c in await self.list()}
+        rows: list[SeenContainer] = []
+        for line in out.decode(errors="replace").splitlines():
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            name = str(item.get("Names", "")).split(",")[0]
+            rows.append(
+                SeenContainer(
+                    name=name,
+                    image=str(item.get("Image", "")),
+                    running=str(item.get("State", "")) == "running",
+                    ports=published_ports(str(item.get("Ports", ""))),
+                    managed=name in managed,
+                )
+            )
+        return sorted(rows, key=lambda c: c.name)
 
     async def list(self) -> list[ContainerOut]:
         """Every managed container, by name."""

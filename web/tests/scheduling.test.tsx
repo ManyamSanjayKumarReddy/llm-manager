@@ -9,7 +9,9 @@ import { mockApi, status, visit } from "./helpers";
 
 const DEFAULTS: SchedulerValues = {
   queue_timeout_s: 120, min_awake_s: 10, priority_hold_s: 10, preempt_after_s: null,
+  resume_hold_s: 300, continue_streams: false, buffer_streams: false,
   wake_timeout_s: 90, sleep_timeout_s: 60, reaper_interval_s: 15, sleep_level: 1,
+  auto_restart_max: 0, alerts_enabled: true, alert_after_minutes: 5, alert_webhook_url: null,
 };
 
 describe("Scheduling screen", () => {
@@ -49,6 +51,7 @@ describe("Scheduling screen", () => {
 
     await user.clear(queue);
     await user.type(queue, "600");
+    await user.click(screen.getByRole("tab", { name: "Long requests" }));
     await user.click(screen.getByRole("switch"));
     await user.clear(screen.getByLabelText("Stop after"));
     await user.type(screen.getByLabelText("Stop after"), "45");
@@ -65,6 +68,7 @@ describe("Scheduling screen", () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByLabelText("Queue timeout");
+    await user.click(screen.getByRole("tab", { name: "Long requests" }));
     await user.click(screen.getByRole("switch"));
     const after = screen.getByLabelText("Stop after");
     await user.clear(after);
@@ -80,7 +84,55 @@ describe("Scheduling screen", () => {
     expect(await screen.findByLabelText("Queue timeout")).toHaveValue(900);
     await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
     expect(screen.getByLabelText("Queue timeout")).toHaveValue(120);
+    await user.click(screen.getByRole("tab", { name: "Long requests" }));
     expect(screen.queryByLabelText("Stop after")).not.toBeInTheDocument();
     expect(calls.some((c) => c.key === "PUT /api/settings/scheduler")).toBe(false);
+  });
+
+  it("saves automatic restarts, alerts and a webhook from their own tabs", async () => {
+    const calls = routes();
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByLabelText("Queue timeout");
+    await user.click(screen.getByRole("tab", { name: "Reliability" }));
+    const tries = screen.getByLabelText("Automatic restarts");
+    await user.clear(tries);
+    await user.type(tries, "3");
+    await user.click(screen.getByRole("tab", { name: "Alerts" }));
+    await user.clear(screen.getByLabelText("Alert after"));
+    await user.type(screen.getByLabelText("Alert after"), "15");
+    await user.type(screen.getByLabelText("Webhook address"), "https://hooks.example/x");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => { expect(calls.some((c) => c.key === "PUT /api/settings/scheduler")).toBe(true); });
+    const put = calls.find((c) => c.key === "PUT /api/settings/scheduler");
+    expect(JSON.parse(put?.init.body as string)).toEqual({
+      ...DEFAULTS, auto_restart_max: 3, alert_after_minutes: 15, alert_webhook_url: "https://hooks.example/x",
+    });
+  });
+
+  it("refuses a webhook address that is not a web address", async () => {
+    routes();
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByLabelText("Queue timeout");
+    await user.click(screen.getByRole("tab", { name: "Alerts" }));
+    await user.type(screen.getByLabelText("Webhook address"), "ftp://nope");
+    expect(screen.getByRole("alert")).toHaveTextContent(/must start with http/);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
+  it("offers the stopped-request settings only once stopping is on", async () => {
+    routes();
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByLabelText("Queue timeout");
+    await user.click(screen.getByRole("tab", { name: "Long requests" }));
+    expect(screen.queryByLabelText("Hold time")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "Stop a running lower-priority request" }));
+    expect(screen.getByLabelText("Hold time")).toHaveValue(300);
+    expect(screen.getByRole("switch", { name: "Carry on answers that were already streaming" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Hold back answers that cannot be carried on" })).not.toBeChecked();
   });
 });

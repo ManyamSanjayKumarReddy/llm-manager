@@ -20,6 +20,13 @@ VALUES = {
     "sleep_timeout_s": 60.0,
     "reaper_interval_s": 15.0,
     "sleep_level": 1,
+    "resume_hold_s": 120.0,
+    "continue_streams": True,
+    "buffer_streams": True,
+    "auto_restart_max": 3,
+    "alerts_enabled": False,
+    "alert_after_minutes": 15,
+    "alert_webhook_url": "https://hooks.example/x",
 }
 
 
@@ -98,6 +105,11 @@ async def test_bad_values_are_rejected(make_stack: StackFactory) -> None:
         {"min_awake_s": -1},
         {"sleep_level": 3},
         {"wake_timeout_s": 10**9},
+        {"resume_hold_s": -1},
+        {"auto_restart_max": 11},
+        {"alert_after_minutes": 0},
+        {"alert_webhook_url": "ftp://hooks.example/x"},
+        {"alert_webhook_url": "not a url"},
         {"extra": 1},
     ):
         response = await client.put(URL, json={**VALUES, **change})
@@ -113,3 +125,28 @@ async def test_only_admins_can_see_or_change_them(make_stack: StackFactory) -> N
     assert (await viewer.get(URL)).status_code == 403
     assert (await viewer.put(URL, json=VALUES)).status_code == 403
     assert (await stack.anonymous().get(URL)).status_code == 401
+
+
+async def test_a_webhook_that_points_inside_the_network_is_refused_when_saved(
+    make_stack: StackFactory,
+) -> None:
+    client = await admin(await make_stack())
+    for url in (
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:8000/x",
+        "https://localhost/x",
+        "http://10.0.0.5/hook",
+        "https://user:pw@hooks.example/x",
+    ):
+        response = await client.put(URL, json={**VALUES, "alert_webhook_url": url})
+        assert response.status_code == 422, url
+        assert (await client.get(URL)).json()["values"]["alert_webhook_url"] != url
+    assert (
+        await client.put(URL, json={**VALUES, "alert_webhook_url": "https://hooks.example/x"})
+    ).is_success
+
+
+async def test_the_operator_can_allow_an_internal_webhook(make_stack: StackFactory) -> None:
+    client = await admin(await make_stack(alert_webhook_allow_private=True))
+    url = "http://10.0.0.5:8065/hooks/x"
+    assert (await client.put(URL, json={**VALUES, "alert_webhook_url": url})).is_success

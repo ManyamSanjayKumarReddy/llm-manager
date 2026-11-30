@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { api } from "../../api/client";
-import type { ModelStatus, StatusData } from "../../api/types";
+import type { ModelStatus, Server, StatusData } from "../../api/types";
 import { CountUp } from "../../components/CountUp";
 import { Reveal } from "../../components/Reveal";
 import { Deco } from "../../components/Stickers";
@@ -15,6 +15,7 @@ import { useUser } from "../auth/context";
 import { LogsDialog } from "../servers/LogsDialog";
 
 const REFRESH_MS = 2000;
+const SLOW_MS = 10_000; // what the setup steps look at changes rarely
 
 export function Overview() {
   const status = useAsync(() => api.status(), REFRESH_MS);
@@ -54,10 +55,45 @@ function groupByServer(data: StatusData): Group[] {
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Something that needs a person: a model that is down, requests waiting, an agent that is away. */
+interface Attention {
+  key: string;
+  tone: "bad" | "warn";
+  title: string;
+  text: string;
+  to?: string;
+  action?: string;
+}
+
+function attentionOf(data: StatusData, servers: Server[]): Attention[] {
+  const items: Attention[] = [];
+  for (const server of servers) {
+    if (server.tunnel && !server.tunnel_connected) {
+      items.push({ key: `agent-${server.name}`, tone: "bad", title: `The agent on ${server.name} is not connected`, text: "Its models cannot be reached until it is back. Check that the agent is running on that server.", to: "/servers", action: "Open servers" });
+    }
+  }
+  for (const [name, model] of Object.entries(data.models)) {
+    if (model.state === "down") {
+      const tries = model.auto_restarts ?? 0;
+      const extra = tries > 0 ? ` Restarted automatically ${tries} ${tries === 1 ? "time" : "times"}.` : "";
+      items.push({ key: `down-${name}`, tone: "bad", title: `${name} is down`, text: `${model.detail ?? "It does not answer."}${extra}`, to: "/servers", action: "Open servers" });
+    }
+    if ((model.held ?? 0) > 0) {
+      items.push({ key: `held-${name}`, tone: "warn", title: `${model.held} ${model.held === 1 ? "request is" : "requests are"} waiting for ${name}`, text: "They were stopped for a more important model and run again once it is done." });
+    }
+  }
+  return items;
+}
+
 function Content({ data }: { data: StatusData }) {
   const models = Object.entries(data.models);
   const groups = groupByServer(data);
   const isAdmin = useUser().role === "admin";
+  // Servers and keys are for admins; everyone else sees only what the status shows.
+  const servers = useAsync(() => (isAdmin ? api.servers() : Promise.resolve<Server[]>([])), SLOW_MS);
+  const keys = useAsync(() => (isAdmin ? api.keys({ page: 1, pageSize: 1, status: "active" }) : Promise.resolve(undefined)), SLOW_MS);
+  const attention = attentionOf(data, servers.data ?? []);
+  const held = models.reduce((sum, [, m]) => sum + (m.held ?? 0), 0);
   const [logsOf, setLogsOf] = useState<{ server: string; container: string }>();
   const awake = models.filter(([, m]) => m.state === "awake").length;
   const requests = models.reduce((sum, [, m]) => sum + m.requests, 0);
@@ -75,8 +111,33 @@ function Content({ data }: { data: StatusData }) {
           <Stat label="GPUs in use" value={<><CountUp value={gpusBusy} />/{gpuTotal}</>} />
           <Stat label="Requests since start" value={<CountUp value={requests} />} />
           <Stat label="Average wake" value={avgWake == null ? "–" : seconds(avgWake)} />
+          {held > 0 ? <Stat label="Requests held" value={<CountUp value={held} />} /> : null}
         </div>
       </Reveal>
+
+      {attention.length > 0 ? (
+        <Reveal>
+          <section className="surface stack" aria-label="Needs attention">
+            <div className="section-title">
+              <h2>Needs attention</h2>
+              <span className="count">{attention.length}</span>
+            </div>
+            <div className="attention">
+              {attention.map((item) => (
+                <div key={item.key} className={`attention-item ${item.tone}`}>
+                  <div>
+                    <strong>{item.title}</strong>
+                    <span className="dim">{item.text}</span>
+                  </div>
+                  {item.to ? <Link className="btn small" to={item.to}>{item.action}</Link> : null}
+                </div>
+              ))}
+            </div>
+          </section>
+        </Reveal>
+      ) : null}
+
+      {isAdmin && servers.data && keys.data ? <GetStarted servers={servers.data} models={models.length} keys={keys.data.total} requests={requests} /> : null}
 
       <div className="section-title">
         <h2>Your servers</h2>
@@ -119,7 +180,7 @@ function Content({ data }: { data: StatusData }) {
                   <span className="t">{clock(event.t)}</span>
                   <span className={`d ${event.kind}`} />
                   <span>
-                    <strong>{event.model ?? "router"}</strong> <span className="dim">{event.kind.replace("_", " ")}{event.detail ? ` · ${event.detail}` : ""}</span>
+                    <strong>{event.model ?? "router"}</strong> <span className="dim">{event.kind.replaceAll("_", " ")}{event.detail ? ` · ${event.detail}` : ""}</span>
                   </span>
                 </li>
               ))}
@@ -162,6 +223,41 @@ function ServerGroup({ group, onLogs }: { group: Group; onLogs?: (target: { serv
   );
 }
 
+/** The first steps for an admin, until each one is done. Gone once everything is set up. */
+function GetStarted({ servers, models, keys, requests }: { servers: Server[]; models: number; keys: number; requests: number }) {
+  const steps = [
+    { title: "Add a server", text: "Register the machine with GPUs that will run your models.", done: servers.length > 0, to: "/servers", action: "Add a server" },
+    { title: "Connect its agent", text: "One command on the server lets Wakeful control its containers, with no open port.", done: servers.some((s) => s.tunnel_connected), to: "/servers", action: "Connect agent" },
+    { title: "Add a model", text: "Create a vLLM container and register it, or register one you already run.", done: models > 0, to: "/models", action: "Add a model" },
+    { title: "Create an API key", text: "Programs call your models with a key.", done: keys > 0, to: "/api-keys", action: "Create a key" },
+    { title: "Send a first request", text: "Use the address and example on the Connect page.", done: requests > 0, to: "/connect", action: "Open Connect" },
+  ];
+  if (steps.every((s) => s.done)) return null;
+  const left = steps.filter((s) => !s.done).length;
+  return (
+    <Reveal>
+      <section className="surface stack" aria-label="Get started">
+        <div className="section-title">
+          <h2>Get started</h2>
+          <span className="count">{left} {left === 1 ? "step" : "steps"} left</span>
+        </div>
+        <div className="steps">
+          {steps.map((step, i) => (
+            <div key={step.title} className={`step ${step.done ? "done" : ""}`}>
+              <span className="mark" aria-hidden="true">{step.done ? "✓" : i + 1}</span>
+              <div>
+                <strong>{step.title}</strong>
+                <span className="dim">{step.text}</span>
+              </div>
+              {step.done ? <span className="dim">Done</span> : <Link className="btn small" to={step.to}>{step.action}</Link>}
+            </div>
+          ))}
+        </div>
+      </section>
+    </Reveal>
+  );
+}
+
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="surface stat">
@@ -191,9 +287,14 @@ function ModelCard({ name, model, onLogs }: { name: string; model: ModelStatus; 
       {model.detail && (model.state === "down" || model.state === "starting") ? (
         <p className={`model-note ${model.state}`} role="status">{model.detail}</p>
       ) : null}
+      {(model.auto_restarts ?? 0) > 0 ? (
+        <p className="model-note starting" role="status">Restarted automatically {model.auto_restarts} {model.auto_restarts === 1 ? "time" : "times"}.</p>
+      ) : null}
       <dl className="facts">
         <div><dt>In flight</dt><dd>{model.inflight}</dd></div>
         <div><dt>Waiting</dt><dd>{model.waiting}</dd></div>
+        {(model.held ?? 0) > 0 ? <div><dt>Held</dt><dd>{model.held}</dd></div> : null}
+        {(model.resumed ?? 0) > 0 ? <div><dt>Resumed</dt><dd>{model.resumed}</dd></div> : null}
         <div><dt>Requests</dt><dd>{model.requests}</dd></div>
         <div><dt>Errors</dt><dd>{model.errors}</dd></div>
         <div><dt>Avg wake</dt><dd>{seconds(model.avg_wake_s)}</dd></div>

@@ -6,13 +6,22 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, status
 
 from llm_manager.api.container import Container
+from llm_manager.core.errors import UnavailableError
 from llm_manager.db.models import Role
 from llm_manager.services.api_keys import ApiPrincipal
+from llm_manager.services.leader import NOT_HERE, leadership
 from llm_manager.services.sessions import SessionUser
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _BEARER_PREFIX = "bearer "
 _MAX_IP_LENGTH = 64
+_NOT_HERE_RETRY_S = 10
+
+
+async def require_leader() -> None:
+    """Only the one router process that holds the database lock runs Wakeful."""
+    if not leadership.active:
+        raise UnavailableError(NOT_HERE, retry_after=_NOT_HERE_RETRY_S)
 
 
 def get_container(request: Request) -> Container:

@@ -34,6 +34,12 @@ browser ──(sign-in)───┘        └─ PostgreSQL (Docker)
   the stopped model is put to sleep only once vLLM has provably stopped working on the cancelled request (its token counters stand still
   for 2 s; without usable counters, a 3 s pause). If it is still generating after 20 s it is left awake and the waiting request gets a `503` to retry,
   because freeing the GPU under a live request kills the vLLM engine. The History shows how it was proven.
+- **Stopped requests are not lost (on by default):** a request stopped before its answer began is **held** and run again once the more important model is done, for up to the *hold time* (`resume_hold_s`, 300 s; 0 turns it off). The client just gets a slower answer, and a stream is kept alive with `: keep-alive` comments. Proxies must allow that wait (nginx: raise `proxy_read_timeout`).
+- **Carry on mid-stream (optional, off):** with *Carry on answers that were already streaming*, a plain-text stream that was cut half way is continued from the text already sent (vLLM's `continue_final_message`) and spliced into one answer. The continuation is coherent, not word for word what an uninterrupted run would have said. Tool calls, structured output, reasoning, several choices, log-probabilities and a fixed seed are never carried on.
+- **Hold back streams that cannot be carried on (optional, off):** with *Hold back answers that cannot be carried on*, those streams are sent only when complete, so a stop runs the whole request again and the client never sees the first try. The cost: no text until the end.
+- **Crashed models:** a model whose container stops shows as down with the reason. With *Automatic restarts* above 0, Wakeful restarts the container itself that many times in a row (never one you stopped yourself; that is remembered in the database, so it also holds after Wakeful restarts).
+- **Alerts:** a server's agent or a model that stays down for *Alert after* minutes is reported once in the History and the Overview, and again when it is back. Set a webhook address to also get every alert as JSON (`text`, `kind`, `message`), which works with Slack and Teams. The webhook must be a **public** address: Wakeful refuses `localhost`, private and link-local addresses (such as the cloud metadata service) when you save it and again when it sends, and it connects to the very address it checked. For a chat server that lives inside your network set `ALERT_WEBHOOK_ALLOW_PRIVATE=true`.
+- **One router process only:** the process that holds a PostgreSQL advisory lock runs the scheduler; another one answers 503 until the first stops, then takes over.
 - **These timings are edited in the dashboard** (admin → *Scheduling*): queue timeout, turn length, priority hold, stopping running requests, wake/sleep limits. They are saved in the database and apply at once. The `QUEUE_TIMEOUT_S`, `MIN_AWAKE_S`, `PRIORITY_HOLD_S`, `PREEMPT_AFTER_S`, … environment variables only give the starting values until someone saves the page.
 - Failure to wake or a wait over the queue timeout gives `503` + `Retry-After`; unknown model `404`, not allowed `403`,
   bad key `401`, over the rate limit `429`.
@@ -85,8 +91,7 @@ curl https://<host>:8000/v1/chat/completions -H "Authorization: Bearer $KEY" -H 
 Some `503` answers are temporary, so programs that call Wakeful should retry them. A `503` carries a `Retry-After` header (seconds):
 
 - a model could not wake or is down, or the wait went over `QUEUE_TIMEOUT_S`;
-- the request was **stopped for a higher-priority model** (only when stopping is switched on; its work is lost, so resend the whole request;
-  a streamed answer ends with an error event instead of a status).
+- the request was **stopped for a higher-priority model** and could not run again within the hold time (a request stopped before its answer began is held and run again first; a streamed answer that had already started ends with an error event unless it can be carried on or was held back).
 
 Wait `Retry-After` seconds, then send the request again, a few times at most. A `429` (rate limit) also has `Retry-After`.
 Do not retry `400`, `401`, `403` or `404`.

@@ -6,7 +6,14 @@ from fastapi import APIRouter, Query, Request, status
 
 from llm_manager.api.deps import AdminDep, ContainerDep, client_ip
 from llm_manager.api.pagination import PageDep
-from llm_manager.schemas.containers import ContainerCreate, ContainerOut, HostOut, LogsOut
+from llm_manager.schemas.containers import (
+    CommandPreview,
+    ContainerCreate,
+    ContainerOut,
+    HostOut,
+    LogsOut,
+    PreflightOut,
+)
 from llm_manager.schemas.pagination import Page
 
 router = APIRouter(prefix="/api/servers/{server}", tags=["containers"])
@@ -26,6 +33,34 @@ async def list_containers(
     every = await container.containers.list(server)
     items = every[paging.offset : paging.offset + paging.page_size]
     return Page.of(items, len(every), paging.page, paging.page_size)
+
+
+@router.get("/preflight")
+async def server_preflight(
+    server: str,
+    _: AdminDep,
+    container: ContainerDep,
+    port: Annotated[int, Query(ge=1024, le=65535)],
+    gpus: Annotated[str, Query(pattern=r"^\d{1,2}(,\d{1,2}){0,15}$")] = "0",
+    memory_share: Annotated[float, Query(ge=0.1, le=0.98)] = 0.9,
+    name: Annotated[str | None, Query(max_length=63)] = None,
+) -> PreflightOut:
+    """Before creating a container: is the port free, the name unused, is there GPU memory?"""
+    return await container.containers.preflight(
+        server,
+        port=port,
+        name=name,
+        gpus=[int(g) for g in gpus.split(",")],
+        memory_share=memory_share,
+    )
+
+
+@router.post("/containers/preview")
+async def preview_container(
+    server: str, body: ContainerCreate, _: AdminDep, container: ContainerDep
+) -> CommandPreview:
+    """The docker run command these settings would create (secrets shown as ********)."""
+    return await container.containers.preview(server, body)
 
 
 @router.post("/containers", status_code=status.HTTP_201_CREATED)

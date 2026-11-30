@@ -32,8 +32,8 @@ pytestmark = pytest.mark.skipif(
 
 @pytest_asyncio.fixture
 async def names() -> AsyncIterator[tuple[str, str]]:
-    managed = f"wakeful-agent-test-{secrets.token_hex(4)}"
-    foreign = f"wakeful-agent-foreign-{secrets.token_hex(4)}"
+    managed = f"ib-gpu-agent-test-{secrets.token_hex(4)}"
+    foreign = f"ib-gpu-agent-foreign-{secrets.token_hex(4)}"
     _docker("run", "-d", "--name", foreign, "--entrypoint", "sleep", IMAGE, "300")
     yield managed, foreign
     _docker("rm", "-f", managed, foreign)

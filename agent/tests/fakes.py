@@ -1,8 +1,15 @@
 """An in-memory Docker and host reader, so the agent is tested without Docker or GPUs."""
 
 from wakeful_agent.errors import AgentError, NotFoundError
-from wakeful_agent.schemas import ContainerOut, GpuOut, HostOut
-from wakeful_agent.spec import LABEL_GPUS, LABEL_MODEL, LABEL_PORT, RunCommand
+from wakeful_agent.schemas import ContainerOut, GpuOut, HostOut, SeenContainer
+from wakeful_agent.spec import (
+    LABEL_COMMAND,
+    LABEL_GPUS,
+    LABEL_MODEL,
+    LABEL_PORT,
+    RunCommand,
+    decode_label,
+)
 
 
 class FakeDocker:
@@ -12,6 +19,7 @@ class FakeDocker:
         self.images = images if images is not None else {"vllm/vllm-openai:v0.10.1"}
         self.containers: dict[str, ContainerOut] = {}
         self.foreign: set[str] = {"production-db", "other-vllm"}
+        self.foreign_ports: dict[str, list[int]] = {"other-vllm": [8025]}
         self.runs: list[RunCommand] = []
         self.pulls: list[str] = []
         self.run_fails_after_creating = False
@@ -22,6 +30,29 @@ class FakeDocker:
         if name not in self.containers:
             raise NotFoundError(name)
         return self.containers[name]
+
+    async def seen(self) -> list[SeenContainer]:
+        rows = [
+            SeenContainer(
+                name=c.name,
+                image=c.image,
+                running=c.running,
+                ports=[c.port] if c.port else [],
+                managed=True,
+            )
+            for c in self.containers.values()
+        ]
+        rows += [
+            SeenContainer(
+                name=n,
+                image="postgres:16",
+                running=True,
+                ports=self.foreign_ports.get(n, []),
+                managed=False,
+            )
+            for n in sorted(self.foreign)
+        ]
+        return rows
 
     async def list(self) -> list[ContainerOut]:
         return sorted(self.containers.values(), key=lambda c: c.name)
@@ -63,6 +94,7 @@ class FakeDocker:
             oom_killed=False,
             created_at="2026-11-17T00:00:00Z",
             started_at="2026-11-17T00:00:01Z",
+            command=decode_label(labels[LABEL_COMMAND]) if LABEL_COMMAND in labels else None,
         )
         if self.run_fails_after_creating:  # docker made the container, then could not start it
             raise AgentError("docker run failed: could not select device driver", 502)
@@ -104,6 +136,9 @@ class FakeDocker:
 
 class FakeHost:
     """Fixed figures."""
+
+    def listening_ports(self) -> list[int]:
+        return [22, 8025]
 
     async def read(self) -> HostOut:
         return HostOut(

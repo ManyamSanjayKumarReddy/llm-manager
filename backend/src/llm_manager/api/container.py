@@ -65,6 +65,8 @@ def build_container(
         api_keys=ApiKeyService(audit),
         stats=StatsService(),
         usage=UsageService(),
-        scheduler_settings=SchedulerSettingsService(manager, audit),
+        scheduler_settings=SchedulerSettingsService(
+            manager, audit, allow_private_webhook=settings.alert_webhook_allow_private
+        ),
         recorder=Recorder(),
     )

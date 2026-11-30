@@ -65,6 +65,13 @@ class Settings(BaseSettings):
         "install command lets the agent start only this repository and downloads it once",
     )
 
+    # Alerts
+    alert_webhook_allow_private: bool = Field(
+        False,
+        description="allow the alert webhook to point at a private or internal address "
+        "(by default only public addresses are accepted)",
+    )
+
     # Reverse proxy
     trust_proxy: bool = False  # take the client IP from X-Real-IP (only behind a proxy you control)
     allowed_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)

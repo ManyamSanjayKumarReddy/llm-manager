@@ -17,6 +17,7 @@ import "./styles/fleet.css";
 import "./styles/usage.css";
 import "./styles/connect.css";
 import "./styles/gradients.css";
+import "./styles/panels.css";
 import "./styles/responsive.css";
 
 const root = document.getElementById("root");

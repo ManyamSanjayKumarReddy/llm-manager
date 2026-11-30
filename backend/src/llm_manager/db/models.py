@@ -196,6 +196,9 @@ class ManagedModel(Model):
     # The container (on the server's agent) that backs this model, so the dashboard can start,
     # stop and remove it together with the model. Optional: models can be registered by hand.
     container_name = fields.CharField(max_length=64, null=True)
+    # A person stopped the container from the dashboard: the scheduler must not restart it by
+    # itself (auto-restart), not even after Wakeful restarts. Cleared by start/restart.
+    stopped_by_admin = fields.BooleanField(default=False)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
@@ -219,8 +222,15 @@ class SchedulerSettings(Model):
     min_awake_s = fields.FloatField()
     priority_hold_s = fields.FloatField()
     preempt_after_s = fields.FloatField(null=True)  # None: never stop a running request
+    resume_hold_s = fields.FloatField(default=300)  # how long a stopped request waits to run again
+    continue_streams = fields.BooleanField(default=False)
+    buffer_streams = fields.BooleanField(default=False)
     reaper_interval_s = fields.FloatField()
     sleep_level = fields.IntField()
+    auto_restart_max = fields.IntField(default=0)  # 0: never restart a crashed container itself
+    alerts_enabled = fields.BooleanField(default=True)
+    alert_after_minutes = fields.IntField(default=5)
+    alert_webhook_url = fields.CharField(max_length=500, null=True)
     updated_at = fields.DatetimeField(auto_now=True)
     updated_by = fields.CharField(max_length=64, null=True)
 

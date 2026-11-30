@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { api } from "../../api/client";
-import type { ManagedModel, ModelCheck, Server } from "../../api/types";
+import type { ManagedModel, ModelCheck, Preflight, Server } from "../../api/types";
 import { FormSection, PresetNumber, Switch } from "../../components/Controls";
 import { Icon } from "../../components/Icon";
 import { ModalHeader } from "../../components/Modal";
@@ -45,6 +45,7 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
   const [revealed, setRevealed] = useState(false);
   const [check, setCheck] = useState<ModelCheck>();
   const [busy, setBusy] = useState<"check" | "register" | "create">();
+  const [pre, setPre] = useState<Preflight>();
 
   /** Move to another step. The command always starts with its keys hidden. */
   const goTo = (next: number) => {
@@ -72,6 +73,24 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
   };
   const command = buildVllmCommand(params);
   const servedName = servedNameFor(form.model, form.extraArgs);
+
+  // Before a container is created, ask the server's agent whether the port, name and GPU memory are free.
+  const reachable = chosen !== undefined && (chosen.tunnel_connected || chosen.has_agent);
+  const portNumber = Number(form.port);
+  const memoryShare = Math.min(0.98, Math.max(0.1, Number(form.memoryShare) || 0.9));
+  const asking = reachable && portNumber >= 1024 && portNumber <= 65535 && form.gpus.length > 0;
+  useEffect(() => {
+    if (!asking) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      api.preflight(form.server, { port: portNumber, gpus: form.gpus, name, memoryShare })
+        .then((answer) => { if (live) setPre(answer); })
+        .catch(() => { if (live) setPre(undefined); });
+    }, 500);
+    return () => { live = false; clearTimeout(timer); };
+  }, [asking, form.server, portNumber, form.gpus, name, memoryShare]);
+  const found = asking ? pre : undefined;  // an answer for settings that are no longer valid is not shown
+  const blocked = found !== undefined && !found.ok;
 
   async function runCheck() {
     setBusy("check");
@@ -187,6 +206,16 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
               <GpuPicker count={chosen?.gpu_count ?? 0} value={form.gpus} onChange={(gpus) => { set({ gpus }); }} />
             </div>
             {form.gpus.length > 1 ? <p className="hint dim">The model is split across {form.gpus.length} GPUs; the command includes it.</p> : null}
+            {found && found.findings.length > 0 ? (
+              <div className="findings" aria-label="Server check">
+                {found.findings.map((finding) => (
+                  <div key={`${finding.code}-${finding.message}`} className={`finding ${finding.level}`} role={finding.level === "error" ? "alert" : "status"}>{finding.message}</div>
+                ))}
+                {!found.ok && found.suggested_port !== null ? (
+                  <button type="button" className="btn small" onClick={() => { set({ port: String(found.suggested_port) }); }}>Use port {found.suggested_port}</button>
+                ) : null}
+              </div>
+            ) : null}
             {chosen?.tunnel ? (
               <p className="hint dim">{chosen.name} connects out to Wakeful, so the container&rsquo;s address is the one on that machine (<code>http://127.0.0.1:{form.port}</code>). Wakeful reaches it through the agent.</p>
             ) : servers.length > 1 ? (
@@ -307,7 +336,7 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
             <button type="button" className="btn" disabled={busy !== undefined || here.length > 0} onClick={() => void runCheck()}>{busy === "check" ? "Testing…" : "Test connection"}</button>
             <button type="button" className={`btn ${chosen?.has_agent ? "" : "primary"}`} disabled={busy !== undefined || here.length > 0} onClick={() => void register()}>{busy === "register" ? "Registering…" : "Register model"}</button>
             {chosen?.has_agent ? (
-              <button type="button" className="btn primary" disabled={busy !== undefined || here.length > 0} onClick={() => void createAndRegister()}>{busy === "create" ? "Creating (may download the image)…" : "Create and register"}</button>
+              <button type="button" className="btn primary" disabled={busy !== undefined || here.length > 0 || blocked} onClick={() => void createAndRegister()}>{busy === "create" ? "Creating (may download the image)…" : "Create and register"}</button>
             ) : null}
           </>
         )}

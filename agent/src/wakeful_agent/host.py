@@ -54,6 +54,19 @@ def parse_meminfo(text: str) -> dict[str, int]:
     return values
 
 
+def parse_listening(text: str) -> set[int]:
+    """Ports in LISTEN state from ``/proc/net/tcp`` or ``tcp6`` (state 0A)."""
+    ports: set[int] = set()
+    for line in text.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) > 3 and parts[3] == "0A" and ":" in parts[1]:
+            try:
+                ports.add(int(parts[1].rsplit(":", 1)[1], 16))
+            except ValueError:
+                continue
+    return ports
+
+
 class HostInfo:
     """Reads the figures; subclass or replace in tests."""
 
@@ -90,6 +103,16 @@ class HostInfo:
             path = path.parent
         usage = shutil.disk_usage(path)
         return usage.total / _GB, usage.free / _GB, str(self._disk_path)
+
+    def listening_ports(self) -> list[int]:
+        """Every TCP port something on this server listens on (the agent shares its network)."""
+        ports: set[int] = set()
+        for name in ("/proc/net/tcp", "/proc/net/tcp6"):
+            try:
+                ports |= parse_listening(Path(name).read_text())
+            except OSError:
+                continue
+        return sorted(ports)
 
     async def read(self) -> HostOut:
         """The current figures."""

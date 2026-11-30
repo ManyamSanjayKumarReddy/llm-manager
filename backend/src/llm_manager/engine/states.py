@@ -51,9 +51,18 @@ class ModelRuntime:
     starting: bool = False
     detail: str | None = None
     stop_requested: bool = False  # a stop is being prepared or in force for this model
+    # Automatic restarts of a crashed container (see Manager._maybe_auto_restart).
+    restarts: int = 0  # attempts since the model last ran steadily
+    last_restart: float = float("-inf")
+    gave_up: bool = False  # the attempts ran out; said once
+    restarting: bool = False  # an automatic restart is in progress
+    held: bool = False  # a person stopped the container: leave it alone
     # Do vLLM's token counters move while this model works? Learned just before a stop, when it
     # is certainly busy; None until then. Without it the engine cannot be proven idle.
     counters_work: bool | None = None
+    # Requests stopped for a more important model before their answer began (see the proxy).
+    held_now: int = 0  # waiting right now to be run again
+    resumed: int = 0  # run again afterwards (statistics)
 
     requests: int = 0
     errors: int = 0  # upstream answered >= 400, or was unreachable

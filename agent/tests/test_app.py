@@ -31,6 +31,8 @@ async def test_health_needs_no_token(client: httpx.AsyncClient) -> None:
     [
         ("GET", "/containers"),
         ("GET", "/host"),
+        ("GET", "/preflight"),
+        ("POST", "/containers/preview"),
         ("POST", "/containers"),
         ("POST", "/containers/qwen/stop"),
         ("DELETE", "/containers/qwen"),
@@ -198,3 +200,49 @@ async def test_log_tail_is_bounded(client: httpx.AsyncClient, cache_root: Path) 
     await client.post("/containers", json=body(cache_root))
     assert (await client.get("/containers/qwen/logs", params={"tail": 0})).status_code == 422
     assert (await client.get("/containers/qwen/logs", params={"tail": 99999})).status_code == 422
+
+
+async def test_preflight_lists_ports_and_every_container(client: httpx.AsyncClient) -> None:
+    data = (await client.get("/preflight")).json()
+    assert 8025 in data["listening_ports"]
+    names = {c["name"]: c for c in data["containers"]}
+    assert names["other-vllm"]["ports"] == [8025]
+    assert names["other-vllm"]["managed"] is False
+
+
+async def test_preview_shows_the_command_without_creating_anything(
+    client: httpx.AsyncClient, cache_root: Path
+) -> None:
+    spec = {
+        "name": "qwen",
+        "model": "Qwen/Qwen2.5-7B-Instruct",
+        "image": "vllm/vllm-openai:v0.10.1",
+        "port": 8026,
+        "gpus": [0],
+        "cache_dir": str(cache_root / "hf"),
+        "api_key": "sk-secret",
+    }
+    shown = (await client.post("/containers/preview", json=spec)).json()["command"]
+    assert shown.startswith("docker run -d")
+    assert "VLLM_API_KEY=********" in shown
+    assert "sk-secret" not in shown
+    assert (await client.get("/containers")).json() == []
+    bad = await client.post("/containers/preview", json={**spec, "image": "evil/image:1"})
+    assert bad.status_code == 422
+    assert "allowed" in bad.json()["detail"]
+
+
+async def test_a_created_container_reports_the_command_it_was_made_with(
+    client: httpx.AsyncClient, cache_root: Path
+) -> None:
+    spec = {
+        "name": "qwen",
+        "model": "Qwen/Qwen2.5-7B-Instruct",
+        "image": "vllm/vllm-openai:v0.10.1",
+        "port": 8026,
+        "gpus": [0],
+        "cache_dir": str(cache_root / "hf"),
+    }
+    made = (await client.post("/containers", json=spec)).json()
+    assert made["command"].startswith("docker run -d \\\n  --gpus")
+    assert (await client.get("/containers/qwen")).json()["command"] == made["command"]

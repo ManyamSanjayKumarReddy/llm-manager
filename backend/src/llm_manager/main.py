@@ -7,10 +7,11 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from tortoise.contrib.fastapi import RegisterTortoise
 
 from llm_manager.api.container import build_container
+from llm_manager.api.deps import require_leader
 from llm_manager.api.errors import register_exception_handlers
 from llm_manager.api.middleware import OriginCheckMiddleware, SecurityHeadersMiddleware
 from llm_manager.api.routers import (
@@ -36,6 +37,8 @@ from llm_manager.db.config import build_tortoise_config
 from llm_manager.db.models import Server
 from llm_manager.engine import Manager
 from llm_manager.engine.backend import VllmBackend
+from llm_manager.services.alerts import AlertWatcher
+from llm_manager.services.leader import leadership
 from llm_manager.services.maintenance import run_maintenance
 from llm_manager.services.models import ModelStore
 from llm_manager.services.scheduler_settings import stored_engine_config
@@ -43,6 +46,7 @@ from llm_manager.services.tunnel import Hub, TunnelRouter
 
 _CONNECT_TIMEOUT_S = 5.0
 _WRITE_TIMEOUT_S = 30.0
+_LEADER_CHECK_S = 5.0  # the leader checks it still has the lock; the others try to take it
 
 log = logging.getLogger(__name__)
 
@@ -122,14 +126,59 @@ def create_app(
 
             tunnels.on_connected = agent_connected
             container.manager.diagnose = container.containers.diagnose
+            container.manager.restart_container = container.containers.restart_for_model
             container.manager.event_sink = container.recorder.record_event
 
             background = [
                 asyncio.create_task(container.recorder.run(), name="recorder"),
                 asyncio.create_task(run_maintenance(settings), name="maintenance"),
             ]
-            # The server answers at once; requests for a model wait until this has finished.
-            background.append(asyncio.create_task(_run_manager(container.manager), name="manager"))
+            # Only the process that holds the database lock runs the scheduler (see ``leader``).
+            leadership.configure(settings.database_url)
+            running: list[asyncio.Task[None]] = []
+
+            async def lead() -> None:
+                """Start the scheduler; the server answers at once, requests wait for startup."""
+                await ModelStore.restore_holds(container.manager)  # stopped by a person: leave be
+                running.append(asyncio.create_task(_run_manager(container.manager), name="manager"))
+                watcher = AlertWatcher(
+                    container.manager, tunnels, allow_private=settings.alert_webhook_allow_private
+                )
+                running.append(asyncio.create_task(watcher.run(), name="alerts"))
+
+            async def step_down() -> None:
+                for task in running:
+                    task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.gather(*running)
+                running.clear()
+
+            async def watch_lock() -> None:
+                """The leader checks it still holds the lock; the others try to take it."""
+                while True:
+                    await asyncio.sleep(_LEADER_CHECK_S)
+                    try:
+                        if leadership.held:
+                            if not await leadership.still_held():
+                                log.error("Wakeful lost its database lock: stopping here")
+                                await step_down()
+                        elif await leadership.try_acquire():
+                            log.warning("Wakeful took over: this process now runs it")
+                            await lead()
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        log.exception("leader check failed")
+
+            if await leadership.try_acquire():
+                await lead()
+            else:
+                log.error(
+                    "Wakeful is OFF in this process: another router process holds the database "
+                    "lock. Run ONE process. This one keeps asking and takes over if it stops."
+                )
+            if leadership.enabled:
+                background.append(asyncio.create_task(watch_lock(), name="leader"))
             try:
                 yield
             finally:
@@ -137,7 +186,9 @@ def create_app(
                     task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await asyncio.gather(*background)
+                await step_down()
                 await container.manager.aclose()
+                await leadership.release()
 
     # The interactive API docs are switched off: this is an internal tool, so there is no
     # reason to publish its schema.
@@ -152,22 +203,11 @@ def create_app(
     app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.allowed_origins)
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.cookie_secure)
     register_exception_handlers(app)
-    for module in (
-        health,
-        install,
-        agent_connect,
-        auth,
-        users,
-        api_keys,
-        servers,
-        containers,
-        models,
-        scheduling,
-        status,
-        usage,
-        proxy,
-    ):
+    for module in (health, install, agent_connect, auth):
         app.include_router(module.router)
+    # Everything that needs the scheduler answers 503 in a process that does not run it.
+    for module in (users, api_keys, servers, containers, models, scheduling, status, usage, proxy):
+        app.include_router(module.router, dependencies=[Depends(require_leader)])
     dist = settings.web_dist_path
     if dist is not None and (dist / "index.html").is_file():
         # Mounted last, so every API route above wins.

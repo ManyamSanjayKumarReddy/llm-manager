@@ -47,12 +47,44 @@ def test_matches_the_command_the_dashboard_shows(case: dict[str, object]) -> Non
 def test_labels_mark_the_container_as_managed(settings: Settings, cache_root: Path) -> None:
     argv = build_run(make(cache_root), settings).argv
     labels = [argv[i + 1] for i, a in enumerate(argv) if a == "--label"]
-    assert labels == [
+    assert labels[:4] == [
         "wakeful.managed=true",
         "wakeful.port=8026",
         "wakeful.gpus=0",
         "wakeful.model=Qwen/Qwen2.5-7B-Instruct",
     ]
+    assert labels[4].startswith("wakeful.command=docker run -d")
+    assert "\n" not in labels[4]  # one line, as a label must be
+
+
+def test_the_command_is_readable_hides_secrets_and_survives_the_label(
+    settings: Settings, cache_root: Path
+) -> None:
+    from pydantic import SecretStr
+
+    from wakeful_agent.spec import decode_label, encode_label
+
+    spec = make(
+        cache_root,
+        api_key=SecretStr("sk-very-secret"),
+        hf_token=SecretStr("hf_secret"),
+        tool_calling=True,
+    )
+    command = build_run(spec, settings)
+    text = command.text
+    assert text.startswith('docker run -d \\\n  --gpus "device=0" \\\n  --name qwen')
+    assert "-e VLLM_API_KEY=********" in text
+    assert "-e HUGGING_FACE_HUB_TOKEN=********" in text
+    assert "sk-very-secret" not in text
+    assert "hf_secret" not in text
+    assert "  --model Qwen/Qwen2.5-7B-Instruct" in text
+    assert "  --enable-sleep-mode" in text
+    assert "wakeful.command" not in text  # the label that remembers it is not part of it
+    assert decode_label(encode_label(text)) == text
+    label = next(a for a in command.argv if a.startswith("wakeful.command="))
+    assert "sk-very-secret" not in label
+    assert "\n" not in label
+    assert decode_label(label.removeprefix("wakeful.command=")) == text
 
 
 def test_secrets_stay_out_of_the_arguments(settings: Settings, cache_root: Path) -> None:

@@ -3,7 +3,7 @@
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -64,6 +64,12 @@ class FakeVLLM:
         )
         self.last_model: str | None = None
         self.last_body: dict[str, Any] = {}
+        self.seen: list[dict[str, Any]] = []  # every chat request body, in order
+        # A scripted answer: called with the request body, returns the SSE events to stream.
+        self.stream_for: Callable[[dict[str, Any]], list[bytes]] | None = None
+        # (gate, after): the answer stalls until the gate is set. For a stream, ``after`` events
+        # come first (0: the headers only); a plain answer waits before anything is sent.
+        self.gate: tuple[asyncio.Event, int] | None = None
         ledger.wake(name)  # a fresh container starts awake, like the real thing
         self.app = self._build()
 
@@ -144,9 +150,16 @@ class FakeVLLM:
             body = await request.json()
             self.last_model = body.get("model")
             self.last_body = body
+            self.seen.append(body)
             if self.sleeping:
                 self.ledger.violations.append(f"{self.name} got a request while asleep")
                 return JSONResponse({"error": "asleep"}, status_code=500)
+            if self.gate is not None and not body.get("stream"):
+                self.active += 1
+                try:
+                    await self.gate[0].wait()
+                finally:
+                    self.active -= 1
             self.active += 1
             try:
                 await asyncio.sleep(body.get("work_s", self.work_s))
@@ -174,6 +187,46 @@ class FakeVLLM:
 
         return app
 
+    async def raw(self, request: httpx.Request) -> httpx.Response | None:
+        """A scripted stream, answered directly (ASGI holds a body back until it is done)."""
+        if self.stream_for is None or not request.url.path.endswith("/chat/completions"):
+            return None
+        body = json.loads(request.content)
+        if not body.get("stream"):
+            return None
+        if self.api_key and request.headers.get("authorization") != f"Bearer {self.api_key}":
+            return httpx.Response(401, json={"error": "unauthorized"}, request=request)
+        self.last_model, self.last_body = body.get("model"), body
+        self.seen.append(body)
+        if self.sleeping:
+            self.ledger.violations.append(f"{self.name} got a request while asleep")
+            return httpx.Response(500, json={"error": "asleep"}, request=request)
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            stream=_Scripted(self, self.stream_for(body)),
+            request=request,
+        )
+
+
+class _Scripted(httpx.AsyncByteStream):
+    """A stream of ready-made events that can stall (see ``FakeVLLM.gate``)."""
+
+    def __init__(self, fake: "FakeVLLM", events: list[bytes]) -> None:
+        self._fake, self._events = fake, events
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        fake = self._fake
+        fake.active += 1  # the request counts as running until the last event went out
+        try:
+            for n, event in enumerate(self._events):
+                if fake.gate is not None and n == fake.gate[1]:
+                    await fake.gate[0].wait()
+                yield event
+            fake.served += 1
+        finally:
+            fake.active -= 1
+
 
 class Dispatch(httpx.AsyncBaseTransport):
     """Routes ``http://127.0.0.1:<port>`` to the fake container that owns that port.
@@ -181,8 +234,14 @@ class Dispatch(httpx.AsyncBaseTransport):
     Ports in ``down`` (and ports nobody owns) refuse the connection, like a stopped container.
     """
 
-    def __init__(self, apps_by_port: dict[int, FastAPI]) -> None:
+    def __init__(
+        self,
+        apps_by_port: dict[int, FastAPI],
+        raw_by_port: dict[int, Callable[[httpx.Request], Awaitable[httpx.Response | None]]]
+        | None = None,
+    ) -> None:
         self._transports = {p: httpx.ASGITransport(app=a) for p, a in apps_by_port.items()}
+        self._raw = raw_by_port or {}
         self._hosts: dict[str, httpx.ASGITransport] = {}
         self.down: set[int] = set()
         self.seen: list[int] = []  # ports that were called directly (not through a tunnel)
@@ -199,6 +258,8 @@ class Dispatch(httpx.AsyncBaseTransport):
             self.seen.append(port)
         if port is None or port in self.down or port not in self._transports:
             raise httpx.ConnectError("connection refused", request=request)
+        if port in self._raw and (answer := await self._raw[port](request)) is not None:
+            return answer
         return await self._transports[port].handle_async_request(request)
 
 
@@ -227,6 +288,11 @@ class FakeAgent:
         self.containers: dict[str, dict[str, Any]] = {}
         self.created: list[dict[str, Any]] = []
         self.log_text: str | None = None  # what the containers' logs say (default: a filler line)
+        self.foreign: list[
+            dict[str, Any]
+        ] = []  # containers someone else started: name, image, ports
+        self.listening: list[int] = []  # ports used by programs that are not containers
+        self.previewed: dict[str, Any] | None = None  # the last spec sent to /containers/preview
         self.calls: list[tuple[str, str]] = []
         self.app = self._build()
 
@@ -316,6 +382,40 @@ class FakeAgent:
                 "cpu_count": 16,
                 "load_1m": 0.5,
             }
+
+        @app.get("/preflight")
+        async def preflight() -> dict[str, Any]:
+            ours = [
+                {
+                    "name": c["name"],
+                    "image": c["image"],
+                    "running": c["running"],
+                    "ports": [c["port"]],
+                    "managed": True,
+                }
+                for c in self.containers.values()
+            ]
+            others = [
+                {
+                    "name": f["name"],
+                    "image": f["image"],
+                    "running": True,
+                    "ports": f["ports"],
+                    "managed": False,
+                }
+                for f in self.foreign
+            ]
+            ports = {p for c in ours + others if c["running"] for p in c["ports"]}
+            return {
+                "listening_ports": sorted(ports | set(self.listening)),
+                "containers": ours + others,
+            }
+
+        @app.post("/containers/preview")
+        async def preview(request: Request) -> dict[str, str]:
+            spec = await request.json()
+            self.previewed = spec
+            return {"command": f"docker run -d \\\n  --name {spec['name']}"}
 
         @app.get("/containers")
         async def list_containers() -> list[dict[str, Any]]:

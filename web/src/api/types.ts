@@ -21,6 +21,12 @@ export interface ModelStatus {
   gpus: number[];
   inflight: number;
   waiting: number;
+  /** Automatic restarts of its container so far. */
+  auto_restarts?: number;
+  /** Requests stopped for a more important model, waiting to run again. */
+  held?: number;
+  /** Stopped requests that ran again afterwards. */
+  resumed?: number;
   sleeps_in_s: number | null;
   requests: number;
   errors: number;
@@ -261,10 +267,22 @@ export interface SchedulerValues {
   priority_hold_s: number;
   /** null: never stop a running request. */
   preempt_after_s: number | null;
+  /** How long a request stopped before its answer began waits to run again. 0: answer 503 at once. */
+  resume_hold_s: number;
+  /** Carry on a plain-text stream stopped half way, from the text already sent. */
+  continue_streams: boolean;
+  /** Send a stream that cannot be carried on only when it is complete, so a stop can be retried. */
+  buffer_streams: boolean;
   wake_timeout_s: number;
   sleep_timeout_s: number;
   reaper_interval_s: number;
   sleep_level: number;
+  /** Restart a crashed container this many times in a row. 0: never. */
+  auto_restart_max: number;
+  alerts_enabled: boolean;
+  alert_after_minutes: number;
+  /** Every alert is also posted here. null: no webhook. */
+  alert_webhook_url: string | null;
 }
 
 export interface SchedulerSettings {
@@ -298,6 +316,28 @@ export interface Container {
   model_state: string | null;
   /** Why that model is starting or down, when known. */
   model_detail?: string | null;
+  /** The docker run command it was made with (null: made before it was kept). */
+  command?: string | null;
+}
+
+/** One thing the check before creating a container found. */
+export interface PreflightFinding {
+  level: "error" | "warning";
+  code: "port" | "name" | "gpu" | "memory" | "holder" | "agent";
+  message: string;
+}
+
+export interface Preflight {
+  /** false: the agent is too old to look, nothing was verified. */
+  checked: boolean;
+  /** No errors (warnings may remain). */
+  ok: boolean;
+  suggested_port: number | null;
+  findings: PreflightFinding[];
+}
+
+export interface CommandPreview {
+  command: string;
 }
 
 /** What the agent needs to create a container (sleep mode is always on). */

@@ -100,3 +100,22 @@ def test_lists_can_be_comma_separated_in_the_environment(monkeypatch: pytest.Mon
     settings = Settings()
     assert settings.cache_roots == [Path("/data/a"), Path("/data/b")]
     assert settings.images == ["vllm/vllm-openai"]
+
+
+def test_listening_ports_from_proc_net_tcp() -> None:
+    from wakeful_agent.host import parse_listening
+
+    text = (
+        "  sl  local_address rem_address   st tx_queue rx_queue\n"
+        "   0: 00000000:1F99 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 1\n"
+        "   1: 0100007F:C350 0100007F:0016 01 00000000:00000000 00:00000000 00000000 0 0 2\n"
+    )
+    assert parse_listening(text) == {8089}
+
+
+def test_published_ports_from_docker_ps() -> None:
+    from wakeful_agent.docker import published_ports
+
+    assert published_ports("0.0.0.0:8025->8000/tcp, :::8025->8000/tcp, 9000/tcp") == [8025]
+    assert published_ports("127.0.0.1:8100-8102->8100-8102/tcp") == [8100, 8101, 8102]
+    assert published_ports("") == []

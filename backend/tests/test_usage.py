@@ -88,6 +88,39 @@ def test_the_usage_event_is_kept_for_clients_that_asked() -> None:
     assert tap.usage.completion_tokens == 2
 
 
+def _text(piece: str) -> bytes:
+    # with include_usage vLLM puts "usage": null on every chunk
+    return b'data: {"choices": [{"delta": {"content": "%s"}}], "usage": null}\n\n' % piece.encode()
+
+
+def test_a_stream_cut_before_its_usage_event_is_estimated_from_the_text_it_carried() -> None:
+    tap = SseUsage(strip=True)
+    tap.feed(
+        b'data: {"choices": [{"delta": {"role": "assistant", "content": ""}}], "usage": null}\n\n'
+    )
+    for word in ("Hel", "lo ", "wor"):
+        tap.feed(_text(word))
+    tap.feed(b'data: {"choices": [{"text": "ld"}]}\n\n')  # a plain completion
+    assert tap.usage is None
+    best = tap.best()
+    assert best is not None
+    assert (best.prompt_tokens, best.completion_tokens) == (0, 4)  # the role event is no text
+
+
+def test_the_reported_usage_wins_over_the_estimate() -> None:
+    tap = SseUsage(strip=False)
+    tap.feed(_text("a") + _text("b") + STREAM)
+    best = tap.best()
+    assert best is not None
+    assert (best.prompt_tokens, best.completion_tokens) == (4, 2)
+
+
+def test_a_stream_without_any_text_has_no_usage() -> None:
+    tap = SseUsage(strip=False)
+    tap.feed(b'data: {"choices": [{"delta": {"role": "assistant"}}]}\n\n')
+    assert tap.best() is None
+
+
 # ---------------------------------------------------------------------- end to end
 async def test_tokens_are_counted_per_key_and_model(make_stack: StackFactory) -> None:
     stack = await make_stack()

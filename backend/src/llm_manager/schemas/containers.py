@@ -1,6 +1,6 @@
 """Schemas for controlling containers on a server through its agent."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr
 
@@ -76,6 +76,32 @@ class ContainerOut(ResponseSchema):
     model_detail: str | None = Field(
         None, description="why that model is starting or down, when known"
     )
+    command: str | None = Field(
+        None, description="the docker run command it was made with (None: made before it was kept)"
+    )
+
+
+class PreflightFinding(ResponseSchema):
+    """One thing the check found."""
+
+    level: Literal["error", "warning"]
+    code: Literal["port", "name", "gpu", "memory", "holder", "agent"]
+    message: str
+
+
+class PreflightOut(ResponseSchema):
+    """What stands in the way of creating a container with these settings."""
+
+    checked: bool = Field(description="false: the agent is too old to look, nothing was verified")
+    ok: bool = Field(description="no errors (warnings may remain)")
+    suggested_port: int | None = None
+    findings: list[PreflightFinding] = Field(default_factory=list)
+
+
+class CommandPreview(ResponseSchema):
+    """The docker run command a container with these settings would be created with."""
+
+    command: str
 
 
 class LogsOut(ResponseSchema):

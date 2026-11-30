@@ -1,0 +1,35 @@
+/* Topic tabs (Scheduling) */
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--hair); }
+.tab { background: none; border: 0; color: var(--dim); font: inherit; font-size: 14px; padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--bone); }
+.tab.on { color: var(--bone); border-bottom-color: var(--tide); }
+.tab:focus-visible { outline: 2px solid var(--tide); outline-offset: -2px; border-radius: var(--radius-sm); }
+
+/* Needs attention (Overview) */
+.attention { display: grid; gap: 10px; }
+.attention-item { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: var(--radius-sm); border: 1px solid var(--hair); border-left: 3px solid var(--amber); background: var(--panel); }
+.attention-item.bad { border-left-color: var(--rose); }
+.attention-item strong { display: block; line-height: 1.4; }
+.attention-item span.dim { display: block; font-size: 13px; line-height: 1.45; }
+.attention-item .btn { min-width: 9rem; justify-content: center; }
+
+/* Getting started (Overview) */
+.steps { display: grid; gap: 0; }
+.step { display: grid; grid-template-columns: 28px 1fr auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--hair); min-height: 64px; }
+.step:first-child { border-top: 0; }
+.step .mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hair-strong); display: grid; place-items: center; font-size: 12px; }
+.step.done .mark { background: var(--foam); border-color: var(--foam); color: #04121c; }
+.step strong { display: block; line-height: 1.4; }
+.step .dim { font-size: 13px; line-height: 1.45; }
+.step .btn { min-width: 9rem; justify-content: center; white-space: nowrap; }
+
+/* Preflight findings (Add model) */
+.findings { display: grid; gap: 8px; }
+.finding { padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--hair); border-left: 3px solid var(--amber); font-size: 14px; line-height: 1.45; }
+.finding.error { border-left-color: var(--rose); }
+.finding.ok { border-left-color: var(--foam); }
+
+/* New event kinds in the timeline */
+.timeline .d.resumed, .timeline .d.auto_restart { background: var(--foam); }
+.timeline .d.restart_gave_up, .timeline .d.restart_failed, .timeline .d.alert_model_down, .timeline .d.alert_agent_offline, .timeline .d.alert_delivery_failed { background: var(--rose); }
+.timeline .d.alert_model_recovered, .timeline .d.alert_agent_recovered { background: var(--lime); }

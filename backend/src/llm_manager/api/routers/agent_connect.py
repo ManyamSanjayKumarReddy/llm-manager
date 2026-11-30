@@ -8,6 +8,7 @@ from fastapi import APIRouter, WebSocket, status
 
 from llm_manager.api.container import Container
 from llm_manager.db.models import Server
+from llm_manager.services.leader import leadership
 
 router = APIRouter(tags=["agent"])
 log = logging.getLogger(__name__)
@@ -23,6 +24,9 @@ def _token(header: str | None) -> str:
 @router.websocket("/api/agent/connect")
 async def connect(ws: WebSocket) -> None:
     """Hold an agent's connection open; Wakeful sends its calls for that server down it."""
+    if not leadership.active:  # the agent retries; the process that runs Wakeful takes it
+        await ws.close(code=status.WS_1013_TRY_AGAIN_LATER)
+        return
     container: Container = ws.app.state.container
     token = _token(ws.headers.get("authorization"))
     server = await container.servers.authenticate(token) if token else None

@@ -27,7 +27,9 @@ def sleep_detail(stack: object, model: str) -> str:
 async def test_a_waiting_priority_request_stops_the_running_one_after_the_set_time(
     make_stack: StackFactory,
 ) -> None:
-    stack = await make_stack(priorities={"a": 5}, preempt_after_s=0.4, min_awake_s=30)
+    stack = await make_stack(
+        priorities={"a": 5}, preempt_after_s=0.4, min_awake_s=30, resume_hold_s=0
+    )
     token = await stack.api_key()
     running = asyncio.create_task(stack.chat(token, "b", work_s=LONG))
     await until_busy(stack, "b")
@@ -61,7 +63,7 @@ async def test_nothing_is_stopped_unless_the_setting_is_on(make_stack: StackFact
 
 
 async def test_a_request_of_equal_priority_is_never_stopped(make_stack: StackFactory) -> None:
-    stack = await make_stack(preempt_after_s=0.3)
+    stack = await make_stack(preempt_after_s=0.3, resume_hold_s=0)
     token = await stack.api_key()
     running = asyncio.create_task(stack.chat(token, "b", work_s=1.2))
     await until_busy(stack, "b")
@@ -74,7 +76,7 @@ async def test_a_request_of_equal_priority_is_never_stopped(make_stack: StackFac
 
 
 async def test_a_busy_higher_priority_model_is_never_stopped(make_stack: StackFactory) -> None:
-    stack = await make_stack(priorities={"b": 5}, preempt_after_s=0.3)
+    stack = await make_stack(priorities={"b": 5}, preempt_after_s=0.3, resume_hold_s=0)
     token = await stack.api_key()
     running = asyncio.create_task(stack.chat(token, "b", work_s=1.2))
     await until_busy(stack, "b")
@@ -105,7 +107,9 @@ class SlowStream(httpx.AsyncByteStream):
 
 
 async def test_a_streaming_answer_ends_with_an_error_event(make_stack: StackFactory) -> None:
-    stack = await make_stack(priorities={"a": 5}, preempt_after_s=0.4, min_awake_s=30)
+    stack = await make_stack(
+        priorities={"a": 5}, preempt_after_s=0.4, min_awake_s=30, resume_hold_s=0
+    )
     token = await stack.api_key()
     real = stack.dispatch.handle_async_request
 
@@ -155,7 +159,9 @@ async def test_the_victim_is_only_slept_once_its_engine_has_really_stopped(
     make_stack: StackFactory,
 ) -> None:
     """vLLM keeps working on an aborted request for a moment; sleeping then kills the engine."""
-    stack = await make_stack(priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30)
+    stack = await make_stack(
+        priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30, resume_hold_s=0
+    )
     token = await stack.api_key()
     running = asyncio.create_task(stack.chat(token, "b", work_s=LONG))
     await until_busy(stack, "b")
@@ -175,7 +181,7 @@ async def test_a_model_whose_engine_never_goes_quiet_is_not_slept(
     """The cancel never reached vLLM: the request keeps generating, so the GPU is not freed."""
     monkeypatch.setattr("llm_manager.engine.manager._QUIET_LIMIT_S", 0.6)
     stack = await make_stack(
-        priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30, queue_timeout_s=2
+        priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30, queue_timeout_s=2, resume_hold_s=0
     )
     token = await stack.api_key()
     running = asyncio.create_task(stack.chat(token, "b", work_s=LONG))
@@ -199,7 +205,9 @@ async def test_without_proof_of_idleness_the_running_request_is_left_alone(
     make_stack: StackFactory, counters: str, metrics: bool, why: str
 ) -> None:
     """If the engine cannot be proven idle after a stop, nothing is stopped (it would crash)."""
-    stack = await make_stack(priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30)
+    stack = await make_stack(
+        priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30, resume_hold_s=0
+    )
     stack.fakes["b"].counters = counters
     stack.fakes["b"].metrics_enabled = metrics
     token = await stack.api_key()
@@ -228,7 +236,9 @@ async def test_a_vllm_that_aborts_on_sleep_needs_no_proof_of_idleness(
     make_stack: StackFactory, version: str, counters: str
 ) -> None:
     """vLLM 0.17+ aborts leftover requests inside /sleep: no proof needed, whatever /metrics is."""
-    stack = await make_stack(priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30)
+    stack = await make_stack(
+        priorities={"a": 5}, preempt_after_s=0.3, min_awake_s=30, resume_hold_s=0
+    )
     stack.fakes["b"].version = version
     stack.fakes["b"].counters = counters
     stack.fakes["b"].abort_lag_s = 30  # the cancel never reaches the engine ...

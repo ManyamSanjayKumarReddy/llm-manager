@@ -64,6 +64,8 @@ _DOWN_RETRY_GAP_S = 1.0  # ... this far apart (a loaded server can miss one answ
 _REPROBE_GAP_S = 1.0  # a request for a DOWN model asks whether it is back, at most this often
 _MIN_REPORTED_WAIT_S = 0.05  # shorter waits are not counted as "had to wait"
 _EXPLAIN_LIMIT_S = 8.0  # asking the server's agent why a container is silent may take this long
+_AUTO_RESTART_GAP_S = 60.0  # least time between two automatic restarts of one container
+_AUTO_RESTART_RESET_S = 600.0  # a model up this long after a restart starts counting from zero
 _EVENT_HISTORY = 200
 _RETRY_AFTER_QUEUE_S = 10
 _RETRY_AFTER_DOWN_S = 10
@@ -118,6 +120,10 @@ class Manager:
         self.started_at = time.time()
         self.events: deque[EventOut] = deque(maxlen=_EVENT_HISTORY)  # newest last
         self.event_sink: Callable[[EventOut], None] | None = None  # persists events
+        # Restarts a model's container; True when the request went out, False when its agent is not
+        # connected (nothing was tried, so no attempt is used up). Raises when the container is
+        # gone.
+        self.restart_container: Callable[[ModelSpec], Awaitable[bool]] | None = None
         # Asks the server's agent why a container does not answer (set by the application).
         self.diagnose: Callable[[ModelSpec], Awaitable[Diagnosis | None]] | None = None
 
@@ -130,6 +136,10 @@ class Manager:
             if model.served_name == name:
                 return model
         raise UnknownModelError(name)
+
+    def note(self, kind: str, detail: str, model: str | None = None) -> None:
+        """Put an event in the history (used by the alert watcher)."""
+        self._event(self.models.get(model) if model else None, kind, detail)
 
     def _event(self, model: ModelRuntime | None, kind: str, detail: str = "") -> None:
         event = EventOut(
@@ -378,6 +388,8 @@ class Manager:
             return  # stop_requested stays set, so this is not tried again until the model sleeps
         victim.preempt_event.set()
         detail = f"{victim.inflight} running request(s) stopped for {target}"
+        if self.config.resume_hold_s > 0:
+            detail += " (those that had not started answering are held and run again afterwards)"
         how = "token counters move" if victim.counters_work else "vLLM aborts on sleep"
         self._event(victim, "preempt", f"{detail} (waited {waited_s:.0f}s, {how})")
         log.warning("model %s: %s after %.0fs", victim.name, detail, waited_s)
@@ -394,12 +406,16 @@ class Manager:
         ]
 
     # --------------------------------------------------------------- public API
-    async def acquire(self, name: str) -> ModelRuntime:
-        """Wait until the model is awake and reserve a slot on it. Pair with ``release``."""
+    async def acquire(self, name: str, timeout_s: float | None = None) -> ModelRuntime:
+        """Wait until the model is awake and reserve a slot on it. Pair with ``release``.
+
+        ``timeout_s`` replaces the queue timeout: a request that was stopped for a more important
+        model keeps waiting for as long as it may be held, which can be longer.
+        """
         model = self.resolve(name)
         started = time.monotonic()
         try:
-            result = await self._acquire(model)
+            result = await self._acquire(model, timeout_s)
         except UnavailableError as exc:
             model.rejected += 1
             self._event(model, "rejected", str(exc))
@@ -411,7 +427,7 @@ class Manager:
             model.wait_max_s = max(model.wait_max_s, waited)
         return result
 
-    async def _acquire(self, model: ModelRuntime) -> ModelRuntime:
+    async def _acquire(self, model: ModelRuntime, timeout_s: float | None = None) -> ModelRuntime:
         waiting_since = time.monotonic()
         model.waiting += 1
         try:
@@ -434,11 +450,16 @@ class Manager:
                             other.state = State.SLEEPING
                     else:
                         # Read live, so a changed queue timeout also applies to waiting requests.
-                        remaining = waiting_since + self.config.queue_timeout_s - time.monotonic()
+                        limit = self.config.queue_timeout_s if timeout_s is None else timeout_s
+                        remaining = waiting_since + limit - time.monotonic()
                         if remaining <= 0:
-                            raise UnavailableError(
-                                f"timed out waiting for {model.name}", _RETRY_AFTER_QUEUE_S
+                            what = (
+                                "timed out waiting for"
+                                if timeout_s is None
+                                else "was stopped for a more important model and could not run "
+                                "again in time:"
                             )
+                            raise UnavailableError(f"{what} {model.name}", _RETRY_AFTER_QUEUE_S)
                         # Re-evaluate at least every second: min_awake timers expire silently.
                         with contextlib.suppress(TimeoutError):
                             await asyncio.wait_for(
@@ -472,6 +493,19 @@ class Manager:
         if aborted:
             model.aborted_at = model.last_used
         self._spawn(self._notify())
+
+    def hold_begin(self, model: ModelRuntime) -> None:
+        """A request of ``model`` was stopped before its answer began and now waits to run again."""
+        model.held_now += 1
+
+    def hold_end(self, model: ModelRuntime, held_s: float, resumed: bool) -> None:
+        """A held request is over: it ran again (``resumed``), timed out, or the client left."""
+        model.held_now = max(0, model.held_now - 1)
+        if resumed:
+            model.resumed += 1
+            self._event(
+                model, "resumed", f"a stopped request ran again after waiting {held_s:.0f}s"
+            )
 
     @staticmethod
     def record_result(model: ModelRuntime, status: int | None) -> None:
@@ -672,7 +706,76 @@ class Manager:
         await asyncio.gather(*(self._go_to_sleep(m, "idle") for m in idle))
         for model in down:
             await self._readopt(model, min_gap_s=0.0)
+            self._maybe_auto_restart(model)
+        for model in self.models.values():
+            steady = now - model.last_restart > _AUTO_RESTART_RESET_S
+            if model.restarts and model.state is not State.DOWN and steady:
+                model.restarts, model.gave_up = (
+                    0,
+                    False,
+                )  # it ran steadily: a new crash starts afresh
         await asyncio.gather(*(self._recheck_asleep(m) for m in asleep))
+
+    def hold(self, name: str, held: bool) -> None:
+        """A person stopped (or started) the container: stay out of its way while it is stopped."""
+        model = self._get(name)
+        model.held = held
+        if not held:
+            model.restarts, model.gave_up = 0, False
+
+    def _maybe_auto_restart(self, model: ModelRuntime) -> None:
+        """Restart a crashed container up to ``auto_restart_max`` times in a row."""
+        limit = self.config.auto_restart_max
+        if (
+            limit <= 0
+            or self.restart_container is None
+            or self._starting
+            or model.state is not State.DOWN
+            or model.starting  # still loading: not a crash
+            or model.held
+            or model.spec.container is None
+            or model.restarting
+        ):
+            return
+        if model.restarts >= limit:
+            if not model.gave_up:
+                model.gave_up = True
+                self._event(
+                    model,
+                    "restart_gave_up",
+                    f"still down after {limit} automatic restart(s): {_down_detail(model)}",
+                )
+            return
+        if time.monotonic() - model.last_restart < _AUTO_RESTART_GAP_S:
+            return
+        model.restarting = True
+        self._spawn(self._auto_restart(model, limit))
+
+    async def _auto_restart(self, model: ModelRuntime, limit: int) -> None:
+        reason = _down_detail(model)
+        model.last_restart = (
+            time.monotonic()
+        )  # a failed or refused try is not repeated for a minute
+        try:
+            restart = self.restart_container
+            if restart is None or not await restart(model.spec):
+                return  # its agent is not connected: nothing was tried
+            model.restarts += 1
+            model.last_restart = time.monotonic()
+            self._event(model, "auto_restart", f"attempt {model.restarts} of {limit}: {reason}")
+            log.warning(
+                "restarted the container of model %s automatically (%d of %d): %s",
+                model.name,
+                model.restarts,
+                limit,
+                reason,
+            )
+        except Exception as error:  # noqa: BLE001 - any failure ends the automatic attempts
+            model.restarts = limit  # a container that cannot be restarted will not get better
+            model.last_restart = time.monotonic()
+            self._event(model, "restart_failed", f"could not restart the container: {error}")
+        finally:
+            model.restarting = False
 
     async def _readopt(self, model: ModelRuntime, *, min_gap_s: float) -> None:
         """Ask a DOWN model whether it is back; adopt it (asleep, or put to sleep) if it is."""
@@ -746,6 +849,9 @@ class Manager:
             out[name] = ModelStatus(
                 server=m.spec.server,
                 container=m.spec.container,
+                auto_restarts=m.restarts,
+                held=m.held_now,
+                resumed=m.resumed,
                 state=m.shown_state,
                 detail=m.detail if m.state is State.DOWN else None,
                 priority=m.spec.priority,

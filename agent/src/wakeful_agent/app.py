@@ -14,7 +14,14 @@ from fastapi.responses import JSONResponse, Response
 from wakeful_agent import __version__
 from wakeful_agent.docker import Docker
 from wakeful_agent.errors import AgentError, NotFoundError
-from wakeful_agent.schemas import ContainerOut, HealthOut, HostOut, LogsOut
+from wakeful_agent.schemas import (
+    ContainerOut,
+    HealthOut,
+    HostOut,
+    LogsOut,
+    PreflightOut,
+    PreviewOut,
+)
 from wakeful_agent.settings import Settings
 from wakeful_agent.spec import ContainerSpec, build_run
 from wakeful_agent.tunnel import Tunnel
@@ -29,6 +36,10 @@ class Host(Protocol):
 
     async def read(self) -> HostOut:
         """The current figures."""
+        ...
+
+    def listening_ports(self) -> list[int]:
+        """TCP ports something on this server already listens on."""
         ...
 
 
@@ -86,6 +97,10 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
     async def read_host() -> HostOut:
         return await host.read()
 
+    @app.get("/preflight", dependencies=auth)
+    async def preflight() -> PreflightOut:
+        return PreflightOut(listening_ports=host.listening_ports(), containers=await docker.seen())
+
     @app.get("/containers", dependencies=auth)
     async def list_containers() -> list[ContainerOut]:
         return await docker.list()
@@ -100,6 +115,11 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
         except NotFoundError:
             return
         raise AgentError(f"a container called '{name}' already exists", 409)
+
+    @app.post("/containers/preview", dependencies=auth)
+    async def preview_container(spec: ContainerSpec) -> PreviewOut:
+        """The command that would create this container, by the same rules; nothing is started."""
+        return PreviewOut(command=build_run(spec, settings).text)
 
     @app.post("/containers", dependencies=auth, status_code=status.HTTP_201_CREATED)
     async def create_container(spec: ContainerSpec) -> ContainerOut:

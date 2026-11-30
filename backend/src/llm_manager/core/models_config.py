@@ -121,8 +121,50 @@ class EngineConfig(BaseModel):
             "model's running requests and takes the GPU; None never stops running requests"
         ),
     )
+    resume_hold_s: float = Field(
+        300.0,
+        ge=0,
+        description=(
+            "a request stopped before its answer began is held this long and run again; "
+            "0 = answer 503 at once"
+        ),
+    )
+    continue_streams: bool = Field(
+        False,
+        description="carry on a plain-text stream stopped half way, from the text already sent",
+    )
+    buffer_streams: bool = Field(
+        False,
+        description=(
+            "answer a stream that cannot be carried on only when it is complete, "
+            "so a stop can be retried in full"
+        ),
+    )
     reaper_interval_s: float = Field(15.0, gt=0)
     sleep_level: int = Field(1, ge=1, le=2, description="1 keeps weights in CPU RAM")
+    auto_restart_max: int = Field(
+        0,
+        ge=0,
+        le=10,
+        description="restart a crashed container this many times in a row; 0 = never",
+    )
+    alerts_enabled: bool = Field(
+        True, description="raise an alert when an agent or model stays down"
+    )
+    alert_after_minutes: int = Field(
+        5, ge=1, le=1440, description="how long it must stay down before the alert is raised"
+    )
+    alert_webhook_url: str | None = Field(
+        None, max_length=500, description="also POST every alert here (Slack, Teams, any URL)"
+    )
+
+    @model_validator(mode="after")
+    def _webhook_is_a_web_address(self) -> Self:
+        if self.alert_webhook_url is not None:
+            parts = urlsplit(self.alert_webhook_url)
+            if parts.scheme not in {"http", "https"} or not parts.hostname:
+                raise ValueError("alert_webhook_url must look like https://hooks.example.com/x")
+        return self
 
     @model_validator(mode="after")
     def _preempt_before_timeout(self) -> Self:

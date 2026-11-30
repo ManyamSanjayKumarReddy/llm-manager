@@ -4,6 +4,7 @@
 import type {
   ApiKey,
   AuditEntry,
+  CommandPreview,
   Container,
   ContainerLogs,
   CreatedApiKey,
@@ -17,6 +18,7 @@ import type {
   NewModel,
   NewUser,
   Page,
+  Preflight,
   RouterEvent,
   SchedulerSettings,
   SchedulerValues,
@@ -161,6 +163,13 @@ export const api = {
 
   hostStats: (server: string) => request<HostStats>("GET", `/api/servers/${id(server)}/host`),
   containers: (server: string, q: ListQuery) => request<Page<Container>>("GET", `/api/servers/${id(server)}/containers${query(q)}`),
+  preflight: (server: string, check: { port: number; gpus: number[]; name?: string; memoryShare: number }) =>
+    request<Preflight>(
+      "GET",
+      `/api/servers/${id(server)}/preflight?port=${check.port}&gpus=${check.gpus.join(",")}&memory_share=${check.memoryShare}${check.name ? `&name=${id(check.name)}` : ""}`,
+    ),
+  previewContainer: (server: string, container: NewContainer) =>
+    request<CommandPreview>("POST", `/api/servers/${id(server)}/containers/preview`, container),
   createContainer: (server: string, container: NewContainer) =>
     request<Container>("POST", `/api/servers/${id(server)}/containers`, container),
   startContainer: (server: string, name: string) => request<Container>("POST", `/api/servers/${id(server)}/containers/${id(name)}/start`),

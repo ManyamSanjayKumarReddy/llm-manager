@@ -72,6 +72,17 @@ class JsonTail:
         return usage_from_json_tail(self._tail)
 
 
+def _has_text(decoded: dict[str, Any]) -> bool:
+    """Does this decoded stream event carry a piece of the answer?"""
+    choices = decoded.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return False
+    choice = choices[0]
+    delta = choice.get("delta")
+    text = delta.get("content") if isinstance(delta, dict) else choice.get("text")
+    return isinstance(text, str) and bool(text)
+
+
 def wants_stream_usage(path: str, body: dict[str, Any]) -> bool | None:
     """Ask vLLM for usage on a streamed completion; say whether the client asked for it itself.
 
@@ -104,6 +115,18 @@ class SseUsage:
         self._strip = strip
         self._buffer = b""
         self.usage: TokenUsage | None = None
+        self.streamed = 0  # events that carried answer text (about one token each)
+
+    def best(self) -> TokenUsage | None:
+        """The usage vLLM reported, else an estimate for an answer that ended before it did.
+
+        vLLM reports usage only in the very last event, so a stream that is stopped or broken
+        has none. The estimate counts the events that carried text (one token each, in vLLM):
+        the completion side only, the prompt size is not known then.
+        """
+        if self.usage is not None:
+            return self.usage
+        return TokenUsage(0, self.streamed) if self.streamed else None
 
     def feed(self, chunk: bytes) -> bytes:
         """Take a chunk of the stream, return what to send to the client now."""
@@ -128,8 +151,8 @@ class SseUsage:
         return rest if self._strip else b""
 
     def _look(self, event: bytes) -> bool:
-        """Note usage in an event; True if it carried some."""
-        if b'"usage"' not in event:
+        """Note usage (and answer text) in an event; True if it carried usage."""
+        if b'"usage"' not in event and b'"choices"' not in event:
             return False
         for line in event.split(b"\n"):
             if not line.startswith(b"data:"):
@@ -138,12 +161,15 @@ class SseUsage:
             if payload == b"[DONE]":
                 continue
             try:
-                found = _from_object(json.loads(payload).get("usage"))
+                decoded = json.loads(payload)
+                found = _from_object(decoded.get("usage"))
             except (ValueError, AttributeError):
                 continue
             if found is not None:
                 self.usage = found
                 return True
+            if _has_text(decoded):
+                self.streamed += 1
         return False
 
     @staticmethod

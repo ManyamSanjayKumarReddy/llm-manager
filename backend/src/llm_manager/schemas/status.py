@@ -22,6 +22,9 @@ class ModelStatus(ResponseSchema):
     gpus: list[int]
     inflight: int
     waiting: int
+    auto_restarts: int = Field(0, description="automatic restarts of its container so far")
+    held: int = Field(0, description="requests stopped for a more important model, waiting to run")
+    resumed: int = Field(0, description="stopped requests that ran again afterwards")
     idle_s: float
     sleeps_after_s: float
     sleeps_in_s: float | None
