@@ -241,10 +241,10 @@ function GetStarted({ servers, models, keys, requests }: { servers: Server[]; mo
           <h2>Get started</h2>
           <span className="count">{left} {left === 1 ? "step" : "steps"} left</span>
         </div>
-        <div className="steps">
+        <div className="checklist">
           {steps.map((step, i) => (
-            <div key={step.title} className={`step ${step.done ? "done" : ""}`}>
-              <span className="mark" aria-hidden="true">{step.done ? "✓" : i + 1}</span>
+            <div key={step.title} className={`check-step ${step.done ? "done" : ""}`}>
+              <span className="check-mark" aria-hidden="true">{step.done ? "✓" : i + 1}</span>
               <div>
                 <strong>{step.title}</strong>
                 <span className="dim">{step.text}</span>

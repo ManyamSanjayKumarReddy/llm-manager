@@ -14,14 +14,14 @@
 .attention-item .btn { min-width: 9rem; justify-content: center; }
 
 /* Getting started (Overview) */
-.steps { display: grid; gap: 0; }
-.step { display: grid; grid-template-columns: 28px 1fr auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--hair); min-height: 64px; }
-.step:first-child { border-top: 0; }
-.step .mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hair-strong); display: grid; place-items: center; font-size: 12px; }
-.step.done .mark { background: var(--foam); border-color: var(--foam); color: #04121c; }
-.step strong { display: block; line-height: 1.4; }
-.step .dim { font-size: 13px; line-height: 1.45; }
-.step .btn { min-width: 9rem; justify-content: center; white-space: nowrap; }
+.checklist { display: grid; gap: 0; }
+.check-step { display: grid; grid-template-columns: 28px 1fr auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--hair); min-height: 64px; }
+.check-step:first-child { border-top: 0; }
+.check-step .check-mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hair-strong); display: grid; place-items: center; font-size: 12px; }
+.check-step.done .check-mark { background: var(--foam); border-color: var(--foam); color: #04121c; }
+.check-step strong { display: block; line-height: 1.4; }
+.check-step .dim { font-size: 13px; line-height: 1.45; }
+.check-step .btn { min-width: 9rem; justify-content: center; white-space: nowrap; }
 
 /* Preflight findings (Add model) */
 .findings { display: grid; gap: 8px; }
