@@ -48,11 +48,11 @@ describe("landing page", () => {
 
   it("explains the product in sections people can jump to", async () => {
     await open();
-    for (const heading of [/run models as a shared service/, /Fits inside your network/, /From a bare GPU server/, /where your data lives/, /No new SDK/, /GPUs they control/, /Requirements and current limitations/, /Common questions/, /on your own GPUs/]) {
+    for (const heading of [/run models as a shared service/, /Fits inside your network/, /From a bare GPU server/, /where your data lives/, /No new SDK/, /Ask your GPU fleet/, /GPUs they control/, /Requirements and current limitations/, /Common questions/, /on your own GPUs/]) {
       expect(screen.getByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
     }
     const nav = screen.getByRole("navigation", { name: "Page sections" });
-    const targets = [["Platform", "#platform"], ["Architecture", "#architecture"], ["Deployment", "#deployment"], ["Security", "#security"], ["Developers", "#developers"], ["FAQ", "#faq"]] as const;
+    const targets = [["Platform", "#platform"], ["Architecture", "#architecture"], ["Deployment", "#deployment"], ["Security", "#security"], ["Developers", "#developers"], ["MCP", "#mcp"], ["FAQ", "#faq"]] as const;
     for (const [label, target] of targets) {
       expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", target);
       expect(document.querySelector(target)).not.toBeNull(); // the link points at a real section
@@ -103,6 +103,16 @@ describe("landing page", () => {
     await open();
     expect(screen.getByRole("heading", { name: "Not available today" })).toBeInTheDocument();
     expect(screen.getByText(/Single sign-on/)).toBeInTheDocument();
+  });
+
+  it("presents the MCP server as read-only, with the command to connect it", async () => {
+    await open();
+    expect(screen.getByLabelText("Assistant setup")).toHaveTextContent("claude mcp add --transport http wakeful");
+    expect(screen.getByLabelText("Assistant setup")).toHaveTextContent(`${window.location.origin}/api/mcp`);
+    expect(screen.getByText(/nothing can be started, stopped or changed/)).toBeInTheDocument();
+    expect(screen.getByText("Example conversation")).toBeInTheDocument(); // not a real transcript
+    expect(screen.getByText(/sent to the model behind it/)).toBeInTheDocument();
+    expect(screen.getByText(/MCP only reads/)).toBeInTheDocument(); // also listed as not available
   });
 
   it("offers a pilot by email", async () => {

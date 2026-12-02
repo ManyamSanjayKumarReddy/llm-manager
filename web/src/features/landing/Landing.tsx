@@ -8,7 +8,7 @@ import { ASSURANCES, MEASURED, METRICS } from "./content";
 import { Header } from "./Header";
 import { Check } from "./parts";
 import { Platform } from "./Platform";
-import { Deployment, Developers, Faq, Footer, Pilot, Requirements, Security, UseCases } from "./Sections";
+import { Assistants, Deployment, Developers, Faq, Footer, Pilot, Requirements, Security, UseCases } from "./Sections";
 
 export function Landing({ signedIn }: { signedIn: boolean }) {
   useEffect(() => {
@@ -26,6 +26,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         <Deployment />
         <Security />
         <Developers />
+        <Assistants />
         <UseCases />
         <Requirements />
         <Faq />

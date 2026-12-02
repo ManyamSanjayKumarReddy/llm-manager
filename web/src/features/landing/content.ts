@@ -7,6 +7,7 @@ export const NAV = [
   { href: "#deployment", label: "Deployment" },
   { href: "#security", label: "Security" },
   { href: "#developers", label: "Developers" },
+  { href: "#mcp", label: "MCP" },
   { href: "#faq", label: "FAQ" },
 ] as const;
 
@@ -132,6 +133,7 @@ export const SECURITY_GROUPS = [
       "Account lockout and per-address sign-in limits",
       "Administrator and viewer roles; the last administrator cannot be removed",
       "API keys are shown once, stored hashed, scoped, rate limited and revocable",
+      "Assistants use separate read-only tokens that cannot call a model or change anything",
     ],
   },
   {
@@ -158,6 +160,21 @@ export const API_NOTES = [
   { title: "Predictable", text: "Temporary failures answer 503 with Retry-After; rate limits answer 429." },
 ] as const;
 
+export const MCP_EXAMPLE = [
+  { ask: "Is gpu-02 ready for another model?", tool: "check_server", answer: "Not yet. Docker there has no NVIDIA runtime. Install the NVIDIA Container Toolkit, then restart Docker." },
+  { ask: "Which models are asleep right now?", tool: "get_status", answer: "Two: qwen3-vl-8b and code-assist. summarizer is waking." },
+  { ask: "Which key used the most tokens this week?", tool: "get_usage", answer: "support-assistant, with 1.8M tokens." },
+] as const;
+
+export const MCP_POINTS = [
+  "Built into Wakeful: nothing to install, just an address and a token",
+  "Read-only: nothing can be started, stopped or changed through it",
+  "Its own revocable tokens, separate from the API keys that call models",
+  "No access to people, API keys, the audit trail or container logs",
+] as const;
+
+export const MCP_NOTE = "Whatever the assistant reads is sent to the model behind it, so connect only an assistant that is allowed to see it.";
+
 export const USE_CASES = [
   { title: "Regulated organisations", text: "Keep models and requests on hardware you control, with named keys and an audit trail." },
   { title: "System integrators", text: "Deliver on-premise AI systems that serve several models from the GPUs in the box." },
@@ -181,6 +198,7 @@ export const NOT_BUILT = [
   "Single sign-on (SAML or OIDC)",
   "Downloading the audit trail",
   "Plans, invoices and self-service sign-up",
+  "Making changes through an assistant (MCP only reads)",
   "Choosing a server for a model automatically",
   "Sharing the load between two routers (a second one only waits to take over)",
 ] as const;
@@ -216,6 +234,10 @@ export const FAQ = [
   {
     q: "Are my prompts stored?",
     a: "No. The router records which model was called, the status, how long it took, how long it waited and the token counts. Prompts and answers are never written down.",
+  },
+  {
+    q: "Can an AI assistant work with it?",
+    a: "Yes, to read. Wakeful is an MCP server at /api/mcp: with an access token an assistant can report model states, check a server, and summarise usage and events. It cannot change anything.",
   },
   {
     q: "Do the model containers need an API key?",

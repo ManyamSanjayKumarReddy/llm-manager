@@ -46,7 +46,7 @@ a.btn { text-decoration: none; }
 .lp-nav a:hover { color: var(--bone); background: rgba(255, 255, 255, 0.05); }
 .lp-header-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; }
 .lp-menu { display: none; background: none; border: 1px solid var(--lp-line-strong); border-radius: 8px; width: 38px; height: 38px; place-items: center; cursor: pointer; }
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   .lp-menu { display: grid; }
   .lp-nav { display: none; position: absolute; left: 0; right: 0; top: 100%; flex-direction: column; gap: 0; padding: 8px 16px 16px; background: var(--ink); border-bottom: 1px solid var(--lp-line); }
   .lp-nav.open { display: flex; }
@@ -178,6 +178,17 @@ a.btn { text-decoration: none; }
 .lp .lp-notes { display: grid; }
 .lp-notes li { display: grid; gap: 6px; padding: 18px 0; border-top: 1px solid var(--lp-line); }
 .lp-notes li:first-child { border-top: 0; padding-top: 0; }
+
+/* assistants */
+.lp-assist { display: grid; gap: 18px; min-width: 0; }
+.lp-assist .lp-note { margin: 0; }
+.lp .lp-chat { display: grid; }
+.lp-chat li { display: grid; gap: 10px; padding: 16px; border-top: 1px solid var(--lp-line); }
+.lp-chat li:first-child { border-top: 0; }
+.lp .lp-ask { justify-self: end; max-width: 88%; padding: 9px 13px; border-radius: 12px 12px 3px 12px; background: rgba(92, 196, 255, 0.13); color: var(--bone); font-size: 14px; }
+.lp-answer { display: grid; gap: 7px; justify-items: start; max-width: 94%; }
+.lp-answer span { font: 11.5px var(--font-mono); color: var(--dim); border: 1px solid var(--lp-line-strong); border-radius: 6px; padding: 2px 8px; }
+.lp .lp-answer p { font-size: 14px; line-height: 1.55; }
 
 /* security, use cases */
 .lp-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

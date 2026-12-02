@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BRAND } from "../../brand";
 import { Logo } from "../../components/Logo";
 import { Link } from "../../router/Link";
-import { API_NOTES, DEPLOY_STEPS, FAQ, NAV, NEEDS, NOT_BUILT, PARTNER, SECURITY_GROUPS, USE_CASES } from "./content";
+import { API_NOTES, DEPLOY_STEPS, FAQ, MCP_EXAMPLE, MCP_NOTE, MCP_POINTS, NAV, NEEDS, NOT_BUILT, PARTNER, SECURITY_GROUPS, USE_CASES } from "./content";
 import { Check, CodeBlock, Section, Tabs } from "./parts";
 
 const PARTNER_MAIL = `mailto:${PARTNER.email}?subject=${encodeURIComponent(PARTNER.subject)}`;
@@ -94,9 +94,39 @@ export function Developers() {
   );
 }
 
+export function Assistants() {
+  const command = `claude mcp add --transport http wakeful \\
+  ${window.location.origin}/api/mcp \\
+  --header "Authorization: Bearer wka_YOUR_TOKEN"`;
+  return (
+    <Section id="mcp" label="MCP for AI assistants" title="Ask your GPU fleet a question" intro={`${BRAND.name} is an MCP server. Connect Claude or another MCP client and ask about models, servers, usage and failures in plain words.`} tone="raised">
+      <div className="lp-split">
+        <div className="lp-assist">
+          <ul className="lp-points">
+            {MCP_POINTS.map((point) => <li key={point}><Check />{point}</li>)}
+          </ul>
+          <CodeBlock title="Connect Claude Code" name="Assistant setup" code={command} />
+          <p className="lp-note">{MCP_NOTE}</p>
+        </div>
+        <figure className="lp-example">
+          <figcaption>Example conversation</figcaption>
+          <ol className="lp-chat">
+            {MCP_EXAMPLE.map((turn) => (
+              <li key={turn.tool}>
+                <p className="lp-ask">{turn.ask}</p>
+                <div className="lp-answer"><span>{turn.tool}</span><p>{turn.answer}</p></div>
+              </li>
+            ))}
+          </ol>
+        </figure>
+      </div>
+    </Section>
+  );
+}
+
 export function UseCases() {
   return (
-    <Section id="use-cases" label="Use cases" title="For teams that run models on GPUs they control" tone="raised">
+    <Section id="use-cases" label="Use cases" title="For teams that run models on GPUs they control">
       <div className="lp-cards">
         {USE_CASES.map((u) => <article key={u.title}><h3>{u.title}</h3><p>{u.text}</p></article>)}
       </div>
@@ -106,7 +136,7 @@ export function UseCases() {
 
 export function Requirements() {
   return (
-    <Section id="requirements" label="Before you start" title="Requirements and current limitations" intro="What a GPU server needs, and what the product does not do yet.">
+    <Section id="requirements" label="Before you start" title="Requirements and current limitations" intro="What a GPU server needs, and what the product does not do yet." tone="raised">
       <div className="lp-split">
         <div className="lp-box">
           <h3>Server requirements</h3>
@@ -126,7 +156,7 @@ export function Requirements() {
 
 export function Faq() {
   return (
-    <Section id="faq" label="FAQ" title="Common questions" tone="raised">
+    <Section id="faq" label="FAQ" title="Common questions">
       <div className="lp-faq">
         {FAQ.map((item) => (
           <details key={item.q}>
@@ -174,7 +204,7 @@ export function Footer({ signedIn }: { signedIn: boolean }) {
           </div>
           <nav aria-label="Footer" className="lp-footer-nav">
             <div><h2>Product</h2>{NAV.slice(0, 4).map((n) => <a key={n.href} href={n.href}>{n.label}</a>)}</div>
-            <div><h2>Resources</h2><a href="#developers">API examples</a><a href="#requirements">Requirements</a><a href="#faq">FAQ</a></div>
+            <div><h2>Resources</h2><a href="#developers">API examples</a><a href="#mcp">MCP server</a><a href="#requirements">Requirements</a><a href="#faq">FAQ</a></div>
             <div><h2>Contact</h2><a href="#pilot">Design partners</a><a href={PARTNER_MAIL}>Email</a><Link to={signedIn ? "/overview" : "/signin"}>{signedIn ? "Dashboard" : "Sign in"}</Link></div>
           </nav>
         </div>
