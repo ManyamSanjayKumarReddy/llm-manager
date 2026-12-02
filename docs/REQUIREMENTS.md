@@ -14,7 +14,7 @@ The vLLM image Wakeful starts (v0.10.1, CUDA 12.8) was tested with driver 570. A
 
 ## Docker, with the NVIDIA container runtime
 
-Models run in Docker containers. Install Docker and the NVIDIA Container Toolkit; `docker info` must list the `nvidia` runtime.
+Models run in Docker containers, and `docker info` must list the `nvidia` runtime. When Docker or the NVIDIA Container Toolkit are missing, the install command offers to install them (and, on Ubuntu, the driver).
 
 ## The vLLM image
 

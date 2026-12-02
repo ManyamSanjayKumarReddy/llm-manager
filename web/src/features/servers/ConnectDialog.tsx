@@ -75,7 +75,7 @@ export function ConnectDialog({ server, onClose, onChanged }: Props) {
           <pre className="command wrap connect-cmd" aria-label="Install command" tabIndex={0}>{command}</pre>
           <div className="actions"><CopyButton value={command} label="install command" /></div>
           <p className="dim">
-            It needs Docker and the NVIDIA container toolkit, which a vLLM server already has. This page shows "Connected" within a few seconds. Run the same command again to update the agent later. Containers there that Wakeful did not create need <code>--relay-ports 8025,8026</code> (their ports) added to it.
+            If Docker, the NVIDIA driver or the NVIDIA container toolkit are missing, the command lists them and asks before installing them. This page shows "Connected" within a few seconds. Run the same command again to update the agent later. Containers there that Wakeful did not create need <code>--relay-ports 8025,8026</code> (their ports) added to it.
           </p>
           <details className="connect-manual">
             <summary>Set it up by hand instead</summary>

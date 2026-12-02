@@ -47,8 +47,12 @@ command like this, with the token in it (once):
 curl -fsSL https://wakeful.example.com/install-agent.sh | sudo bash -s -- wkt_...
 ```
 
-Run it on the GPU server. It needs Docker, and the NVIDIA Container Toolkit for the GPUs. It
-downloads the agent as a Docker image, starts it with `--restart unless-stopped`, saves the token in
+Run it on the GPU server. If Docker, the NVIDIA driver or the NVIDIA Container Toolkit are
+missing, it lists them and asks before installing them (add `--setup` to install without asking).
+Docker comes from `get.docker.com`, the toolkit from NVIDIA's package repository (apt only) and the
+driver (`nvidia-driver-580-server`, Ubuntu only) from Ubuntu; after a new driver you reboot and run
+the command again. A working driver is never replaced. Installing the toolkit restarts Docker. It
+then downloads the agent as a Docker image, starts it with `--restart unless-stopped`, saves the token in
 `/etc/wakeful-agent/agent.env` (root only) and waits until the agent is connected. The dialog in the
 dashboard shows "Connected" too.
 

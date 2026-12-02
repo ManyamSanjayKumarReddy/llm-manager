@@ -6,6 +6,8 @@
 # The agent runs as a Docker container that connects OUT to Wakeful: this server needs no open
 # port, no certificate and no web-server rule. Running the command again updates the agent (the
 # token is remembered); `--remove` takes it away again.
+# If Docker, the NVIDIA driver or the NVIDIA Container Toolkit are missing, it lists them and asks
+# before installing (`--setup` installs without asking).
 set -euo pipefail
 
 CONNECT_URL="__CONNECT_URL__"
@@ -18,6 +20,15 @@ NAME="wakeful-agent"
 CONF_DIR="/etc/wakeful-agent"
 ENV_FILE="$CONF_DIR/agent.env"
 WAIT_S=40
+# What is installed on a server that lacks it.
+MIN_DRIVER=570
+DRIVER_PACKAGE="${WAKEFUL_DRIVER_PACKAGE:-nvidia-driver-580-server}"
+DOCKER_SCRIPT_URL="https://get.docker.com"
+TOOLKIT_URL="https://nvidia.github.io/libnvidia-container"
+TOOLKIT_KEYRING="/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg"
+TOOLKIT_LIST="/etc/apt/sources.list.d/nvidia-container-toolkit.list"
+PCI_DEVICES="/sys/bus/pci/devices"
+OS_RELEASE="/etc/os-release"
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'Warning: %s\n' "$*" >&2; }
@@ -34,18 +45,21 @@ Wakeful agent installer
   --cache DIR[,DIR]    folders where model files live and containers may mount (default: the
                        ~/.cache of the sudo user and of root)
   --relay-ports P,P    ports of vLLM containers that Wakeful did not create but should reach
+  --setup              install what is missing (Docker, the NVIDIA driver, the NVIDIA Container
+                       Toolkit) without asking first
   --no-download        do not download the vLLM image now (it is downloaded when a model is created)
   --remove             stop and remove the agent and its saved settings
   -h, --help           this text
 USAGE
 }
 
-token="" cache="" relay="" remove=0 prefetch=1
+token="" cache="" relay="" remove=0 prefetch=1 setup=0
 while [ $# -gt 0 ]; do
   case "$1" in
     wkt_*) token="$1" ;;
     --cache) [ $# -ge 2 ] || die "--cache needs a folder"; cache="$2"; shift ;;
     --relay-ports) [ $# -ge 2 ] || die "--relay-ports needs a list of ports"; relay="$2"; shift ;;
+    --setup) setup=1 ;;
     --no-download) prefetch=0 ;;
     --remove) remove=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -54,11 +68,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+have() { command -v "$1" >/dev/null 2>&1; }
+
 [ "$(id -u)" -eq 0 ] || die "run this as root: put 'sudo' before 'bash'"
-command -v docker >/dev/null 2>&1 || die "Docker is not installed on this server (https://docs.docker.com/engine/install/)"
-docker info >/dev/null 2>&1 || die "Docker is installed but not running (try: systemctl start docker)"
+if have docker; then
+  docker info >/dev/null 2>&1 || die "Docker is installed but not running (try: systemctl start docker)"
+fi
 
 if [ "$remove" -eq 1 ]; then
+  have docker || die "Docker is not installed on this server, so there is no agent to remove"
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   rm -rf "$CONF_DIR"
   say "The Wakeful agent is removed. Your vLLM containers were not touched."
@@ -86,6 +104,127 @@ fi
 [ -n "$relay" ] || relay="$(saved AGENT_RELAY_PORTS)"
 grep -Eq '^([0-9]+(,[0-9]+)*)?$' <<<"$relay" || die "--relay-ports: numbers separated by commas, for example 8025,8026"
 
+# ---- what the server needs --------------------------------------------------------------------
+
+# An NVIDIA graphics or compute card on the PCI bus (no lspci needed).
+nvidia_card() {
+  local device
+  for device in "$PCI_DEVICES"/*; do
+    [ "$(cat "$device/vendor" 2>/dev/null || true)" = "0x10de" ] || continue
+    case "$(cat "$device/class" 2>/dev/null || true)" in 0x03*) return 0 ;; esac
+  done
+  return 1
+}
+driver_works() { have nvidia-smi && nvidia-smi -L >/dev/null 2>&1; }
+# Installed, whether or not it is loaded: such a server needs a reboot or a repair, not a second driver.
+driver_installed() {
+  [ -e /proc/driver/nvidia/version ] && return 0
+  have dpkg-query || return 1
+  grep -qx installed <<<"$(dpkg-query -W -f='${db:Status-Status}\n' 'nvidia-driver-*' 2>/dev/null || true)"
+}
+docker_has_nvidia() {
+  have docker && [[ "$(docker info --format '{{json .Runtimes}}' 2>/dev/null || true)" == *nvidia* ]]
+}
+ubuntu() { grep -qx 'ID=ubuntu' "$OS_RELEASE" 2>/dev/null; }
+
+ask() {
+  local answer=""
+  { printf '%s [y/N] ' "$1" >/dev/tty && read -r answer </dev/tty; } 2>/dev/null || return 1
+  [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
+}
+
+# This script usually arrives on stdin (curl | bash), so nothing it runs may read stdin.
+apt_get() { DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 "$@" </dev/null; }
+
+install_docker() {
+  local script
+  say "Installing Docker ..."
+  script="$(mktemp)"
+  curl -fsSL "$DOCKER_SCRIPT_URL" -o "$script" || die "could not download $DOCKER_SCRIPT_URL (is this server online?)"
+  sh "$script" </dev/null || die "installing Docker failed (see the lines above)"
+  rm -f "$script"
+  ! have systemctl || systemctl enable --now docker </dev/null >/dev/null 2>&1 || true
+  docker info >/dev/null 2>&1 || die "Docker was installed but is not running (try: systemctl start docker)"
+}
+
+install_driver() {
+  say "Installing the NVIDIA driver ($DRIVER_PACKAGE; this takes a few minutes) ..."
+  apt_get update || die "apt-get update failed (see the lines above)"
+  apt_get install -y "$DRIVER_PACKAGE" || die "installing $DRIVER_PACKAGE failed (see the lines above)"
+}
+
+install_toolkit() {
+  say "Installing the NVIDIA Container Toolkit ..."
+  apt_get update || die "apt-get update failed (see the lines above)"
+  apt_get install -y ca-certificates curl gnupg || die "installing curl and gnupg failed"
+  curl -fsSL "$TOOLKIT_URL/gpgkey" | gpg --batch --yes --dearmor -o "$TOOLKIT_KEYRING" \
+    || die "could not get NVIDIA's signing key from $TOOLKIT_URL"
+  curl -fsSL "$TOOLKIT_URL/stable/deb/nvidia-container-toolkit.list" \
+    | sed "s#deb https://#deb [signed-by=$TOOLKIT_KEYRING] https://#g" >"$TOOLKIT_LIST" \
+    || die "could not get NVIDIA's package list from $TOOLKIT_URL"
+  apt_get update || die "apt-get update failed (see the lines above)"
+  apt_get install -y nvidia-container-toolkit || die "installing the NVIDIA Container Toolkit failed"
+  nvidia-ctk runtime configure --runtime=docker </dev/null || die "could not add the NVIDIA runtime to Docker"
+  systemctl restart docker </dev/null || die "could not restart Docker (restart it, then run this again)"
+}
+
+need_docker=0 need_driver=0 need_toolkit=0
+have docker || need_docker=1
+if driver_works || nvidia_card; then
+  if ! driver_works; then
+    if driver_installed; then
+      warn "an NVIDIA driver is installed but nvidia-smi does not work. Reboot if you have not since installing it; if you have, check that Secure Boot is not blocking it (mokutil --sb-state)."
+    elif ubuntu && have apt-get; then
+      need_driver=1
+    else
+      warn "this server needs the NVIDIA driver $MIN_DRIVER or newer. Install it yourself: it is only installed automatically on Ubuntu."
+    fi
+  fi
+  if ! docker_has_nvidia; then
+    if have apt-get; then
+      need_toolkit=1
+    else
+      warn "install the NVIDIA Container Toolkit yourself: it is only installed automatically where apt-get is used."
+    fi
+  fi
+else
+  warn "no NVIDIA GPU found on this server: it can connect to Wakeful, but it cannot run models."
+fi
+if driver_works; then
+  major="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -n 1 | cut -d. -f1 || true)"
+  if [[ "$major" =~ ^[0-9]+$ ]] && [ "$major" -lt "$MIN_DRIVER" ]; then
+    warn "the NVIDIA driver here is $major; models need $MIN_DRIVER or newer. A working driver is not replaced automatically."
+  fi
+fi
+
+if [ $((need_docker + need_driver + need_toolkit)) -gt 0 ]; then
+  say "This server is missing:"
+  [ "$need_docker" -eq 0 ] || say "  - Docker (installed with $DOCKER_SCRIPT_URL)"
+  [ "$need_driver" -eq 0 ] || say "  - the NVIDIA driver ($DRIVER_PACKAGE); the server must be rebooted afterwards"
+  [ "$need_toolkit" -eq 0 ] || say "  - the NVIDIA Container Toolkit (from NVIDIA's package repository)"
+  if [ "$need_toolkit" -eq 1 ] && [ "$need_docker" -eq 0 ] && [ -n "$(docker ps -q 2>/dev/null || true)" ]; then
+    say "Installing the toolkit restarts Docker: containers running now stop (those with a restart policy start again)."
+  fi
+  if [ "$setup" -eq 1 ] || ask "Install now?"; then
+    umask 022 # apt must be able to read the key and package list added here
+    [ "$need_docker" -eq 0 ] || install_docker
+    [ "$need_driver" -eq 0 ] || install_driver
+    [ "$need_toolkit" -eq 0 ] || install_toolkit
+    if [ "$need_driver" -eq 1 ]; then
+      ! have modprobe || modprobe nvidia </dev/null >/dev/null 2>&1 || true
+      if ! driver_works; then
+        say ""
+        say "Not finished: reboot this server (sudo reboot), then run the same command again."
+        exit 3
+      fi
+    fi
+  elif [ "$need_docker" -eq 1 ]; then
+    die "Docker is not installed on this server. Run the command again with --setup at the end to install what is missing, or install it yourself (https://docs.docker.com/engine/install/)."
+  else
+    warn "nothing was installed. Run the command again with --setup to install it."
+  fi
+fi
+
 mounts=()
 IFS=',' read -r -a folders <<<"$cache"
 for folder in "${folders[@]}"; do
@@ -101,11 +240,10 @@ for folder in "${folders[@]}"; do
 done
 
 gpu=()
-runtimes="$(docker info --format '{{json .Runtimes}}' 2>/dev/null || true)"
-if [[ "$runtimes" == *nvidia* ]]; then
+if docker_has_nvidia && driver_works; then
   gpu=(--gpus all)
 else
-  warn "Docker has no NVIDIA runtime here (install the NVIDIA Container Toolkit): the agent will not see this server's GPUs, and Wakeful cannot create containers on it."
+  warn "Docker cannot use a GPU here (no working NVIDIA driver, or no NVIDIA runtime): the agent will not see any GPU, and Wakeful cannot create containers on this server."
 fi
 
 say "Pulling $IMAGE ..."

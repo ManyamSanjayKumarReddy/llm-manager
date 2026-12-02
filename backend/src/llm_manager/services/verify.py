@@ -31,7 +31,8 @@ def _gpus(host: HostOut, expected: int) -> list[CheckOut]:
                 "gpu",
                 "fail",
                 f"No GPU could be read: {reason}",
-                "Install the NVIDIA driver and check that `nvidia-smi` works on the server.",
+                "Check that `nvidia-smi` works on the server. If the driver is missing, run the "
+                "install command there again: on Ubuntu it offers to install it.",
             )
         ]
     found = len(host.gpus)
@@ -111,8 +112,10 @@ def _docker(system: SystemOut) -> list[CheckOut]:
                 title="Docker has the NVIDIA runtime",
                 level="fail",
                 detail="Docker has no `nvidia` runtime, so containers cannot use the GPUs.",
-                fix="Install the NVIDIA Container Toolkit, run "
-                "`nvidia-ctk runtime configure --runtime=docker`, then restart Docker.",
+                fix="Run the install command on the server again: it offers to install the "
+                "NVIDIA Container Toolkit. By hand: install it, run "
+                "`nvidia-ctk runtime configure --runtime=docker`, restart Docker, then run "
+                "the install command again.",
             )
         )
     return checks
