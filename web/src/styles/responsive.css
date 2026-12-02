@@ -79,9 +79,8 @@ dialog.modal-lg > form { display: flex; flex-direction: column; flex: 1 1 auto; 
 .group.grow .command-panel .command { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--hair-strong) transparent; }
 
 /* ---- one header geometry everywhere, so the logo never moves between the landing page, sign-in and dashboard ---- */
-.shell-bar, .landing-nav, .login-top { padding-inline: var(--bar-pad); min-height: var(--bar-h); }
-.landing-nav, .login-top { padding-block: 0; align-items: center; display: flex; height: var(--bar-h); }
-.landing-nav { gap: 24px; }
+.shell-bar, .login-top { padding-inline: var(--bar-pad); min-height: var(--bar-h); }
+.login-top { padding-block: 0; align-items: center; display: flex; height: var(--bar-h); }
 
 /* inside the command box: a soft edge at the top or bottom shows there are more lines to scroll to */
 .group.grow .command-panel .command {
@@ -101,4 +100,4 @@ dialog.modal-lg > form { display: flex; flex-direction: column; flex: 1 1 auto; 
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 /* decorative glows must never widen the page */
-.page, .landing, .login { overflow-x: clip; }
+.page, .login { overflow-x: clip; }

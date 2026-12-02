@@ -1,130 +1,168 @@
 // Everything the landing page says, in one place so the copy is easy to review and change.
-// Keep it true: what is measured says how, what is not built is listed as not built.
+// Keep it true: what is measured says how, what is not available is listed as not available.
 
-export const TICKER = [
-  "Wake on demand",
-  "Self-hosted",
-  "One endpoint",
-  "No inbound ports",
-  "Shared GPUs",
-  "Sleep when idle",
-  "Verify a server",
-  "Containers from the browser",
-  "OpenAI compatible",
-  "Priority models",
-  "Prompts never stored",
-];
-
-export const FACTS = [
-  { value: "≈ 1 s", label: "to wake a sleeping model" },
-  { value: "≈ 1.3 GB", label: "of GPU memory while it sleeps" },
-  { value: "0", label: "inbound ports on your GPU servers" },
+export const NAV = [
+  { href: "#platform", label: "Platform" },
+  { href: "#architecture", label: "Architecture" },
+  { href: "#deployment", label: "Deployment" },
+  { href: "#security", label: "Security" },
+  { href: "#developers", label: "Developers" },
+  { href: "#faq", label: "FAQ" },
 ] as const;
 
-export const STEPS = [
+export const ASSURANCES = ["Self-hosted", "No inbound ports on GPU servers", "Prompts never stored", "OpenAI-compatible API"] as const;
+
+export const METRICS = [
+  { value: "0.75 s", label: "to wake a sleeping model", note: true },
+  { value: "1.3 GB", label: "of GPU memory held while asleep, down from 17.7 GB", note: true },
+  { value: "0", label: "inbound ports opened on your GPU servers", note: false },
+  { value: "1", label: "API endpoint for every model", note: false },
+] as const;
+
+export const MEASURED = "Measured in our cloud test: gpt-oss-20b, vLLM 0.10.1, one RTX 4090 (24 GB). Results depend on the model and the hardware.";
+
+export const CONSOLE_MODELS = [
+  { name: "gpt-oss-20b", server: "gpu-01", gpus: "0, 1", state: "awake", load: 74 },
+  { name: "qwen3-vl-8b", server: "gpu-01", gpus: "0", state: "asleep", load: 6 },
+  { name: "embeddings", server: "gpu-02", gpus: "0", state: "awake", load: 41 },
+  { name: "summarizer", server: "gpu-02", gpus: "1", state: "waking", load: 22 },
+  { name: "code-assist", server: "gpu-02", gpus: "1", state: "asleep", load: 6 },
+] as const;
+
+export const PLATFORM_TABS = [
   {
-    no: "01",
-    title: "Connect a GPU server",
-    text: "Run one command on the machine. Its agent connects out to Wakeful, so there is no open port, certificate or firewall rule to set up.",
+    id: "scheduling",
+    label: "Scheduling",
+    title: "Many models, a fixed number of GPUs",
+    text: "The scheduler decides which model is awake. Idle models sleep, and a request for a sleeping model waits while it is woken.",
+    points: [
+      "Models that share a GPU are never awake together",
+      "Running requests finish before a model is put to sleep",
+      "Priority per model decides who goes first",
+      "Turn length, queue timeout and optional preemption are set by admins",
+    ],
   },
   {
-    no: "02",
-    title: "Verify it",
-    text: "One button checks the GPUs, driver, Docker, memory and disk, and says in plain words what to fix before a model runs there.",
+    id: "operations",
+    label: "Server operations",
+    title: "Run your GPU servers from one console",
+    text: "Each server runs a small agent that connects out to Wakeful. Check a machine before you use it, then manage its model containers from the browser.",
+    points: [
+      "One command to connect a server",
+      "Verify checks GPUs, driver, Docker, memory and disk, with fixes",
+      "Create, start, stop and restart vLLM containers",
+      "Read container logs and live GPU, RAM and disk figures",
+    ],
   },
   {
-    no: "03",
-    title: "Add your models",
-    text: "Create a vLLM container from the dashboard (the image downloads itself, sleep mode is already on), or register one you already run.",
+    id: "access",
+    label: "Access and usage",
+    title: "Give every team its own key, and see what they use",
+    text: "Applications call one endpoint with an API key. Administrators decide what each key may reach and can see how much it is used.",
+    points: [
+      "Keys limited to chosen models and a request rate",
+      "Requests and tokens per key and per model, by day",
+      "Administrator and viewer roles",
+      "An audit trail of changes",
+    ],
   },
   {
-    no: "04",
-    title: "Call one endpoint",
-    text: "Programs use a single OpenAI-compatible address and an API key. A sleeping model wakes when asked, and idle ones go back to sleep on their own.",
+    id: "reliability",
+    label: "Reliability",
+    title: "Problems are explained, not just reported",
+    text: "A model that is not ready says why. Wakeful restarts crashed containers a limited number of times and tells you when it gives up.",
+    points: [
+      "“Starting” and “down” are shown apart, with the reason",
+      "Automatic restart of crashed containers, with a limit",
+      "Webhook alerts, for example to Slack",
+      "A second router process waits and takes over if the first stops",
+    ],
   },
 ] as const;
 
-export const CONNECT_STEPS = [
-  { title: "Add the server", text: "Give it a name and say how many GPUs it has. Press “Connect agent” and a connection token is created." },
-  { title: "Paste one command", text: "Run it on the GPU machine. It needs Docker and the NVIDIA container toolkit." },
-  { title: "Watch it connect", text: "The dashboard shows the server as connected, with its GPUs, memory and disk." },
-] as const;
+export type PlatformTab = (typeof PLATFORM_TABS)[number]["id"];
 
 export const VERIFY_EXAMPLE = [
-  { level: "pass", title: "NVIDIA GPUs that nvidia-smi can read", detail: "2 GPUs found.", fix: null },
-  { level: "pass", title: "NVIDIA driver 570 or newer", detail: "Driver 570, CUDA 12.8.", fix: null },
-  { level: "fail", title: "Docker has the NVIDIA runtime", detail: "Containers cannot use the GPUs.", fix: "Install the NVIDIA Container Toolkit, then restart Docker." },
-  { level: "warn", title: "Free space for the model cache", detail: "Only 32 GB free.", fix: "Free up space or use a larger disk." },
+  { level: "pass", title: "NVIDIA GPUs that nvidia-smi can read", detail: "2 GPUs found." },
+  { level: "pass", title: "NVIDIA driver 570 or newer", detail: "Driver 570, CUDA 12.8." },
+  { level: "fail", title: "Docker has the NVIDIA runtime", detail: "Install the NVIDIA Container Toolkit, then restart Docker." },
+  { level: "warn", title: "Free space for the model cache", detail: "Only 32 GB free. Free up space or use a larger disk." },
 ] as const;
 
-export const TRUST = [
+export const SWAP_EXAMPLE = [
+  { who: "summarizer", state: "awake", text: "Answering a request on GPU 1" },
+  { who: "code-assist", state: "waiting", text: "A request arrives for the same GPU" },
+  { who: "summarizer", state: "sleeping", text: "Finishes its running requests, then sleeps" },
+  { who: "code-assist", state: "awake", text: "Wakes and answers the waiting request" },
+] as const;
+
+export const KEY_EXAMPLE = [
+  { label: "support-assistant", models: "gpt-oss-20b", limit: "120/min", tokens: "1.8M" },
+  { label: "research-team", models: "All models", limit: "None", tokens: "640K" },
+  { label: "ci-pipeline", models: "embeddings", limit: "30/min", tokens: "92K" },
+] as const;
+
+export const EVENT_EXAMPLE = [
+  { time: "10:42:07", kind: "wake", text: "gpt-oss-20b woke in 0.8 s" },
+  { time: "10:41:52", kind: "sleep", text: "qwen3-vl-8b put to sleep after 10 min idle" },
+  { time: "10:18:30", kind: "restart", text: "embeddings restarted automatically" },
+  { time: "10:18:11", kind: "down", text: "embeddings down: not enough free GPU memory" },
+] as const;
+
+export const DEPLOY_STEPS = [
+  { title: "Install Wakeful", text: "Run the router and dashboard on a machine you control, with PostgreSQL." },
+  { title: "Connect GPU servers", text: "Add each server in the console and run its one-line install command on the machine." },
+  { title: "Verify and add models", text: "Check the server, then create vLLM containers or register the ones you already run." },
+  { title: "Point applications at it", text: "Create API keys and change the base URL in your OpenAI-compatible clients." },
+] as const;
+
+export const SECURITY_GROUPS = [
   {
-    icon: "server",
-    title: "Nothing to open",
-    text: "The agent on a GPU server dials out to Wakeful over an encrypted WebSocket. Wakeful’s calls travel back down that connection.",
+    title: "Network",
+    items: [
+      "GPU servers need no inbound port: the agent connects out over an encrypted WebSocket",
+      "Containers created from the console are published on 127.0.0.1 only",
+      "The agent touches only containers it created, from allow-listed images",
+    ],
   },
   {
-    icon: "shield",
-    title: "Prompts are never stored",
-    text: "Wakeful records which model was called, the status, timing and token counts. Prompts and answers are not written down.",
+    title: "Identity and access",
+    items: [
+      "No default account; argon2id password hashing, 12 characters or more",
+      "Account lockout and per-address sign-in limits",
+      "Administrator and viewer roles; the last administrator cannot be removed",
+      "API keys are shown once, stored hashed, scoped, rate limited and revocable",
+    ],
   },
   {
-    icon: "key",
-    title: "You decide who calls",
-    text: "A key for each program or person: limit it to certain models, cap its requests per minute, revoke it at once. Changes are audited.",
+    title: "Data",
+    items: [
+      "Prompts and answers are never stored",
+      "Request records hold model, status, timing and token counts",
+      "A model container’s own key, if you add one, is stored to call it and never returned or logged",
+    ],
+  },
+  {
+    title: "Web and audit",
+    items: [
+      "HttpOnly, Secure, SameSite=Strict sessions with CSRF protection",
+      "Strict Content-Security-Policy, HSTS, no framing",
+      "Changes are recorded in an audit trail kept for 365 days by default",
+    ],
   },
 ] as const;
 
-export type IconName = "bolt" | "layers" | "gauge" | "plug" | "key" | "chart" | "shield" | "sliders" | "server" | "box" | "pulse";
+export const API_NOTES = [
+  { title: "Drop-in", text: "OpenAI-compatible clients and SDKs work by changing the base URL and key." },
+  { title: "Patient", text: "A request for a sleeping model waits for it to wake, then streams the answer as usual." },
+  { title: "Predictable", text: "Temporary failures answer 503 with Retry-After; rate limits answer 429." },
+] as const;
 
-export const FEATURES: readonly { icon: IconName; title: string; text: string }[] = [
-  {
-    icon: "bolt",
-    title: "Wake on demand",
-    text: "A request for a sleeping model wakes it and waits, so callers see a slower first answer instead of an error.",
-  },
-  {
-    icon: "layers",
-    title: "Shared GPUs, no clashes",
-    text: "Models that need the same GPU are never loaded together. The router drains one, sleeps it, then wakes the other.",
-  },
-  {
-    icon: "box",
-    title: "Containers from the browser",
-    text: "Create, start, stop and restart vLLM containers on your servers, and read their logs, without signing in to the machine.",
-  },
-  {
-    icon: "pulse",
-    title: "Know why it is not ready",
-    text: "A model that is still loading says “starting”. One that failed says why in plain words, such as not enough free GPU memory.",
-  },
-  {
-    icon: "sliders",
-    title: "Recovers and tells you",
-    text: "A crashed container is restarted a limited number of times. A webhook, for example to Slack, tells you when a model stays down.",
-  },
-  {
-    icon: "gauge",
-    title: "Priority models",
-    text: "Mark a model as more important. When models are waiting for the same GPU, it goes first.",
-  },
-  {
-    icon: "plug",
-    title: "OpenAI compatible",
-    text: "Existing clients and SDKs work by changing the base URL. Streaming responses pass straight through.",
-  },
-  {
-    icon: "chart",
-    title: "History you can read",
-    text: "Requests, errors, latency, queue wait, tokens per key, and every wake and sleep, per model and per time window.",
-  },
-];
-
-export const AUDIENCE = [
-  { title: "Teams with data rules", text: "A few GPUs of your own, and data that has to stay on machines you control." },
-  { title: "Integrators", text: "People who deliver on-premise AI machines and want customers to run several models on them." },
-  { title: "Universities and labs", text: "Many people and many models sharing a small number of cards." },
-  { title: "Small AI teams", text: "Fit more models on the GPUs you rent by letting the quiet ones sleep." },
+export const USE_CASES = [
+  { title: "Regulated organisations", text: "Keep models and requests on hardware you control, with named keys and an audit trail." },
+  { title: "System integrators", text: "Deliver on-premise AI systems that serve several models from the GPUs in the box." },
+  { title: "Universities and research labs", text: "Share a small number of cards across many projects and models." },
+  { title: "AI product teams", text: "Serve occasional models without keeping a GPU reserved for each one." },
 ] as const;
 
 // The titles are the headings of docs/REQUIREMENTS.md; a test keeps them the same.
@@ -169,19 +207,11 @@ export const FAQ = [
   },
   {
     q: "How fast is a wake-up?",
-    a: "About a second for the model we measured (gpt-oss-20b, vLLM 0.10.1, one RTX 4090, weights kept in CPU memory). Larger models and slower machines take longer, and a model that has to swap with another one adds the time to put that one to sleep.",
+    a: "About 0.75 seconds for the model we measured (gpt-oss-20b, vLLM 0.10.1, one RTX 4090, weights kept in CPU memory). Larger models and slower machines take longer, and a model that has to swap with another one adds the time to put that one to sleep.",
   },
   {
     q: "Can I run more models than fit on the GPU?",
     a: "Yes, if they take turns. Models that share a GPU are never awake together. A sleeping model keeps its weights in the server’s RAM, so RAM limits how many can sleep at once.",
-  },
-  {
-    q: "What if two models need the same GPU?",
-    a: "The request for the sleeping one waits while the other finishes its running requests and is put to sleep. If you set priorities, the higher one goes first.",
-  },
-  {
-    q: "What happens if nobody is using a model?",
-    a: "Each model sleeps after its own idle time, whatever its priority. With no traffic, every model ends up asleep.",
   },
   {
     q: "Are my prompts stored?",
@@ -191,11 +221,4 @@ export const FAQ = [
     q: "Do the model containers need an API key?",
     a: "Only if you start them with one. A container bound to 127.0.0.1 can go without. If you do give a model a key, Wakeful stores it in its database so it can call the container; it is never shown again, logged or put in the audit trail.",
   },
-] as const;
-
-export const PRIORITY_STEPS = [
-  { who: "Summarizer", note: "priority 0", state: "awake", text: "is answering a request" },
-  { who: "Support bot", note: "priority 5", state: "waiting", text: "asks for the same GPU" },
-  { who: "Summarizer", note: "priority 0", state: "sleeping", text: "finishes, takes no new requests, steps aside" },
-  { who: "Support bot", note: "priority 5", state: "awake", text: "wakes and answers" },
 ] as const;

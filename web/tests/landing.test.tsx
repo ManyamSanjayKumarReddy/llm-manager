@@ -29,75 +29,103 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); setCsrfToken(""); });
 
+const HERO = /Run more models on the GPUs you already own/;
+
 describe("landing page", () => {
-  it("is what a signed-out visitor sees first", async () => {
+  const open = async () => {
     mockApi({ "GET /api/auth/me": notLoggedIn });
+    const user = userEvent.setup();
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: /Models that wake when you call/ })).toBeInTheDocument();
+    await screen.findByRole("heading", { level: 1, name: HERO });
+    return user;
+  };
+
+  it("is what a signed-out visitor sees first", async () => {
+    await open();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
   });
 
   it("explains the product in sections people can jump to", async () => {
-    mockApi({ "GET /api/auth/me": notLoggedIn });
-    render(<App />);
-    await screen.findByRole("heading", { level: 1 });
-    for (const heading of [/mostly idle/, /Connect, verify, then call it/, /One command connects a GPU server/, /Find the problem before a model does/, /stay on your machines/, /Everything around the wake-up/, /important one goes first/, /Same API/, /their own GPUs/, /What your server needs/, /Straight answers/, /Become a design partner/, /Give your GPUs a rest/]) {
-      expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    await open();
+    for (const heading of [/run models as a shared service/, /Fits inside your network/, /From a bare GPU server/, /where your data lives/, /No new SDK/, /GPUs they control/, /Requirements and current limitations/, /Common questions/, /on your own GPUs/]) {
+      expect(screen.getByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
     }
     const nav = screen.getByRole("navigation", { name: "Page sections" });
-    const targets = [["How it works", "#how"], ["Verify", "#verify"], ["Security", "#security"], ["Features", "#features"], ["Requirements", "#requirements"], ["FAQ", "#faq"]] as const;
+    const targets = [["Platform", "#platform"], ["Architecture", "#architecture"], ["Deployment", "#deployment"], ["Security", "#security"], ["Developers", "#developers"], ["FAQ", "#faq"]] as const;
     for (const [label, target] of targets) {
       expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", target);
       expect(document.querySelector(target)).not.toBeNull(); // the link points at a real section
     }
+    for (const link of screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("#"))) {
+      expect(document.querySelector(link.getAttribute("href") as string)).not.toBeNull(); // no dead anchors anywhere
+    }
   });
 
-  it("says its animation is an illustration and states what the numbers are", async () => {
-    mockApi({ "GET /api/auth/me": notLoggedIn });
-    render(<App />);
-    expect(await screen.findByText("Illustration")).toBeInTheDocument();
+  it("says what is an illustration and how the figures were measured", async () => {
+    await open();
+    expect(screen.getByText("Illustrative data")).toBeInTheDocument();
     expect(screen.getByText(/Measured in our cloud test/)).toBeInTheDocument();
+    expect(screen.getByText("Example", { selector: "figcaption" })).toBeInTheDocument();
   });
 
-  it("lists the same requirements as the server check, and says what is not built", async () => {
+  it("switches platform areas with the mouse and the arrow keys", async () => {
+    const user = await open();
+    const tabs = screen.getByRole("tablist", { name: "Platform areas" });
+    expect(within(tabs).getByRole("tab", { name: "Scheduling" })).toHaveAttribute("aria-selected", "true");
+    await user.click(within(tabs).getByRole("tab", { name: "Server operations" }));
+    expect(screen.getByRole("heading", { name: "Run your GPU servers from one console" })).toBeInTheDocument();
+    await user.keyboard("{ArrowRight}");
+    const next = within(tabs).getByRole("tab", { name: "Access and usage" });
+    expect(next).toHaveAttribute("aria-selected", "true");
+    expect(next).toHaveFocus();
+    await user.keyboard("{End}{ArrowRight}"); // past the last one comes the first
+    expect(within(tabs).getByRole("tab", { name: "Scheduling" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("has a menu for narrow screens that closes again", async () => {
+    const user = await open();
+    const menu = screen.getByRole("button", { name: "Menu" });
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    await user.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    await user.click(menu);
+    await user.click(within(screen.getByRole("navigation", { name: "Page sections" })).getByRole("link", { name: "Security" }));
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("lists the same requirements as the server check, and says what is not available", async () => {
     const headings = readFileSync(resolve(process.cwd(), "../docs/REQUIREMENTS.md"), "utf8")
       .split("\n").filter((line) => line.startsWith("## ")).map((line) => line.slice(3));
     expect(NEEDS.map((n) => n.title)).toEqual(headings);
-    mockApi({ "GET /api/auth/me": notLoggedIn });
-    render(<App />);
-    expect(await screen.findByRole("heading", { name: "Not built yet" })).toBeInTheDocument();
-    expect(screen.getByText("Example result")).toBeInTheDocument(); // the check shown is not live data
+    await open();
+    expect(screen.getByRole("heading", { name: "Not available today" })).toBeInTheDocument();
+    expect(screen.getByText(/Single sign-on/)).toBeInTheDocument();
   });
 
-  it("lets a team ask to be a design partner by email", async () => {
-    mockApi({ "GET /api/auth/me": notLoggedIn });
-    render(<App />);
-    expect(await screen.findByRole("link", { name: "Email us to join" })).toHaveAttribute("href", "mailto:sanjaykumarreddymanyam@gmail.com?subject=Wakeful%20design%20partner");
-    expect(screen.getByRole("link", { name: "Become a design partner" })).toHaveAttribute("href", "#partner");
+  it("offers a pilot by email", async () => {
+    await open();
+    expect(screen.getByRole("link", { name: "Email us about a pilot" })).toHaveAttribute("href", "mailto:sanjaykumarreddymanyam@gmail.com?subject=Wakeful%20design%20partner");
+    expect(screen.getAllByRole("link", { name: "Request a pilot" })[0]).toHaveAttribute("href", "#pilot");
   });
 
   it("answers the common questions", async () => {
-    mockApi({ "GET /api/auth/me": notLoggedIn });
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(await screen.findByText("Does it create or download models?"));
+    const user = await open();
+    await user.click(screen.getByText("Does it create or download models?"));
     expect(screen.getByText(/The agent only manages containers it created/)).toBeVisible();
-  });
-
-  it("shows the one-line install command with the page's own address", async () => {
-    mockApi({ "GET /api/auth/me": notLoggedIn });
-    render(<App />);
-    expect(await screen.findByLabelText("Install command")).toHaveTextContent(`curl -fsSL ${window.location.origin}/install-agent.sh | sudo bash -s -- wkt_`);
     expect(screen.getByText("Do I have to open a port on my GPU server?")).toBeInTheDocument();
   });
 
-  it("shows a code sample that points at the page's own address", async () => {
-    mockApi({ "GET /api/auth/me": notLoggedIn });
-    const user = userEvent.setup();
-    render(<App />);
-    expect(await screen.findByLabelText("Example request")).toHaveTextContent(`${window.location.origin}/v1/chat/completions`);
+  it("shows the install command and code samples with the page's own address", async () => {
+    const user = await open();
+    expect(screen.getByLabelText("Install command")).toHaveTextContent(`curl -fsSL ${window.location.origin}/install-agent.sh | sudo bash -s -- wkt_`);
+    expect(screen.getByLabelText("Example request")).toHaveTextContent(`${window.location.origin}/v1/chat/completions`);
     await user.click(screen.getByRole("tab", { name: "Python" }));
     expect(screen.getByLabelText("Example request")).toHaveTextContent("OpenAI(base_url=");
+    await user.click(screen.getByRole("tab", { name: "Node.js" }));
+    expect(screen.getByLabelText("Example request")).toHaveTextContent("new OpenAI({ baseURL:");
   });
 
   it("does not show the landing page's call to action to someone who is signed in", async () => {
@@ -105,7 +133,7 @@ describe("landing page", () => {
     mockApi(signedIn);
     render(<App />);
     expect(await screen.findByRole("navigation", { name: "Sections" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /Models that wake when you call/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: HERO })).not.toBeInTheDocument();
   });
 });
 
@@ -123,7 +151,7 @@ describe("signing in from the landing page", () => {
     expect(window.location.pathname).toBe("/signin");
 
     await user.click(screen.getByRole("link", { name: "Back to home" }));
-    expect(await screen.findByRole("heading", { level: 1, name: /Models that wake/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: HERO })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/");
   });
 });
@@ -139,7 +167,7 @@ describe("logo and in-page links", () => {
     expect(logo).toHaveAttribute("href", "/");
     await user.click(logo);
 
-    expect(await screen.findByRole("heading", { level: 1, name: /Models that wake when you call/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: HERO })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
     const open = screen.getAllByRole("link", { name: "Open dashboard" });
     expect(open.length).toBeGreaterThan(1);
@@ -158,7 +186,7 @@ describe("logo and in-page links", () => {
     await screen.findByLabelText("Password");
     expect(screen.getByRole("link", { name: "Wakeful home" })).toHaveAttribute("href", "/");
     await user.click(screen.getByRole("link", { name: "Wakeful home" }));
-    expect(await screen.findByRole("heading", { level: 1, name: /Models that wake/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: HERO })).toBeInTheDocument();
   });
 
   it("jumping to a section does not throw you back to the top, but changing page does", async () => {
@@ -166,7 +194,7 @@ describe("logo and in-page links", () => {
     const scrollTo = scrollSpy;
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: /Models that wake/ });
+    await screen.findByRole("heading", { level: 1, name: HERO });
     scrollTo.mockClear();
     await user.click(within(screen.getByRole("navigation", { name: "Page sections" })).getByRole("link", { name: "FAQ" }));
     expect(scrollTo).not.toHaveBeenCalled();

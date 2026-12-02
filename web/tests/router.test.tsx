@@ -198,7 +198,7 @@ describe("guarding addresses", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: /doesn’t exist/ })).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Back to home" }));
-    expect(await screen.findByRole("heading", { level: 1, name: /Models that wake/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /Run more models on the GPUs you already own/ })).toBeInTheDocument();
   });
 
   it("an unknown address for a signed-in person points back to the dashboard", async () => {
