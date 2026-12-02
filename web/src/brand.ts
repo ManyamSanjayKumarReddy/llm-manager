@@ -2,5 +2,5 @@
 export const BRAND = {
   name: "Wakeful",
   tagline: "Models that wake when you call.",
-  description: "One endpoint for every model on your GPUs. They sleep when idle and wake in about a second.",
+  description: "Run more models on the GPUs you already have. Idle ones sleep, wake when called, and share one endpoint.",
 } as const;

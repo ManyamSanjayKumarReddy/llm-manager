@@ -7,7 +7,7 @@ import { Reveal } from "../../components/Reveal";
 import { Deco } from "../../components/Stickers";
 import { Pill } from "../../components/ui";
 import { Link } from "../../router/Link";
-import { CONNECT_STEPS, FAQ, FEATURES, PRIORITY_STEPS, STEPS, TICKER, type IconName } from "./content";
+import { AUDIENCE, CONNECT_STEPS, FACTS, FAQ, FEATURES, NEEDS, NOT_BUILT, PRIORITY_STEPS, STEPS, TICKER, TRUST, VERIFY_EXAMPLE, type IconName } from "./content";
 import { HeroDemo } from "./HeroDemo";
 
 const ICONS: Record<IconName, string> = {
@@ -43,9 +43,13 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         <Problem />
         <HowItWorks />
         <Connect />
+        <Verify />
+        <Trust />
         <Features />
         <Priority />
         <Snippet />
+        <Audience />
+        <Requirements />
         <Faq />
         <Closing signedIn={signedIn} />
       </main>
@@ -69,9 +73,10 @@ function Nav({ signedIn }: { signedIn: boolean }) {
       <Logo to="/" />
       <nav aria-label="Page sections" className="landing-links">
         <a href="#how">How it works</a>
-        <a href="#connect">Connect</a>
+        <a href="#verify">Verify</a>
+        <a href="#security">Security</a>
         <a href="#features">Features</a>
-        <a href="#priority">Priority</a>
+        <a href="#requirements">Requirements</a>
         <a href="#faq">FAQ</a>
       </nav>
       <Cta signedIn={signedIn} />
@@ -83,7 +88,7 @@ function Hero({ signedIn }: { signedIn: boolean }) {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <span className="eyebrow"><span className="live-dot" /> vLLM sleep mode, managed</span>
+        <span className="eyebrow"><span className="live-dot" /> Self-hosted vLLM, on your own GPUs</span>
         <h1 id="hero-title">
           Models that <em>wake</em> when you call.
         </h1>
@@ -93,11 +98,9 @@ function Hero({ signedIn }: { signedIn: boolean }) {
           <a className="btn big" href="#how">See how it works</a>
         </div>
         <ul className="facts-row">
-          <li><strong>≈ 1 s</strong><span>to wake a sleeping model</span></li>
-          <li><strong>≈ 1 GB</strong><span>of GPU memory while asleep</span></li>
-          <li><strong>1</strong><span>endpoint for every model</span></li>
+          {FACTS.map((f) => <li key={f.label}><strong>{f.value}</strong><span>{f.label}</span></li>)}
         </ul>
-        <p className="fine dim">Measured in our cloud test: vLLM 0.10.1, one RTX 4090. Yours depends on the model and the GPU.</p>
+        <p className="fine dim">Measured in our cloud test: gpt-oss-20b, vLLM 0.10.1, one RTX 4090. Yours depends on the model and the GPU.</p>
       </div>
       <div className="hero-visual">
         <HeroDemo />
@@ -116,22 +119,22 @@ function Problem() {
     <section className="section split" aria-labelledby="problem-title">
       <Reveal>
         <span className="eyebrow">The problem</span>
-        <h2 id="problem-title" className="display">One busy client shouldn’t hold your <em>GPUs</em> hostage.</h2>
-        <p className="dim lead">A model that stays loaded all day keeps its GPU memory even when nobody is asking. Other projects on the same machine are left with whatever is left over.</p>
+        <h2 id="problem-title" className="display">Your GPUs are full. Your models are mostly <em>idle</em>.</h2>
+        <p className="dim lead">A model that stays loaded all day holds its GPU memory even when nobody is asking. Every new model then needs another card, or does not get to run.</p>
       </Reveal>
       <Reveal delay={120}>
         <div className="compare">
           <div className="surface compare-card">
             <Pill tone="bad">before</Pill>
             <h3>Always loaded</h3>
-            <p className="dim">Two models, two GPUs, both full around the clock. Everything else waits for a free card.</p>
+            <p className="dim">Each model keeps its own card full around the clock. The next one waits for hardware.</p>
             <div className="meter-row"><span>GPU 0</span><div className="bar"><i className="full" /></div></div>
             <div className="meter-row"><span>GPU 1</span><div className="bar"><i className="full" /></div></div>
           </div>
           <div className="surface compare-card glow">
             <Pill tone="ok">{`with ${BRAND.name}`}</Pill>
-            <h3>Loaded when asked</h3>
-            <p className="dim">Models sleep when idle and wake on the next request. The GPUs are free the rest of the time.</p>
+            <h3>Taking turns</h3>
+            <p className="dim">Models sleep when idle and wake on the next request, so several can share the same cards.</p>
             <div className="meter-row"><span>GPU 0</span><div className="bar"><i className="low" /></div></div>
             <div className="meter-row"><span>GPU 1</span><div className="bar"><i className="low" /></div></div>
           </div>
@@ -146,7 +149,7 @@ function HowItWorks() {
     <section className="section" id="how" aria-labelledby="how-title">
       <Reveal>
         <span className="eyebrow">How it works</span>
-        <h2 id="how-title" className="display">Three steps, then <em>forget</em> about it.</h2>
+        <h2 id="how-title" className="display">Connect, verify, then <em>call</em> it.</h2>
       </Reveal>
       <div className="steps">
         {STEPS.map((step, i) => (
@@ -182,7 +185,7 @@ function Connect() {
       <Reveal>
         <span className="eyebrow">Connect a server</span>
         <h2 id="connect-title" className="display">One command connects a <em>GPU server</em>.</h2>
-        <p className="dim lead">The agent runs as a small container on the machine and connects out to {BRAND.name}. No open port, no certificate, no firewall change, so it works behind any network.</p>
+        <p className="dim lead">The agent runs as a small container on the machine and connects out to {BRAND.name}. No open port, no certificate, no inbound firewall rule.</p>
         <ol className="flow-list">
           {CONNECT_STEPS.map((step, i) => (
             <li key={step.title}>
@@ -199,6 +202,108 @@ function Connect() {
             <button type="button" className="btn small copy-code" onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</button>
           </div>
           <pre className="command wrap" aria-label="Install command"><code>{command}</code></pre>
+        </div>
+      </Reveal>
+    </section>
+  );
+}
+
+const LEVEL = { pass: { tone: "ok", word: "ok" }, warn: { tone: "warn", word: "check" }, fail: { tone: "bad", word: "fix" } } as const;
+
+function Verify() {
+  return (
+    <section className="section split" id="verify" aria-labelledby="verify-title">
+      <Reveal>
+        <span className="eyebrow">Verify a server</span>
+        <h2 id="verify-title" className="display">Find the problem <em>before</em> a model does.</h2>
+        <p className="dim lead">A missing driver or container runtime usually shows up as a model that will not start. {BRAND.name} checks the machine first and tells you what to do about each problem.</p>
+        <p className="dim">It looks at the GPUs, driver, Docker and its NVIDIA runtime, the vLLM image, RAM, disk and the way out to Hugging Face. It changes nothing on the server.</p>
+      </Reveal>
+      <Reveal delay={120}>
+        <figure className="surface check-demo" aria-label="Example of a server check">
+          <figcaption className="mono dim small-text">Example result</figcaption>
+          <ul>
+            {VERIFY_EXAMPLE.map((c) => (
+              <li key={c.title}>
+                <Pill tone={LEVEL[c.level].tone}>{LEVEL[c.level].word}</Pill>
+                <div>
+                  <strong>{c.title}</strong>
+                  <div className="dim">{c.detail}</div>
+                  {c.fix ? <div className={`check-fix ${c.level}`}>{c.fix}</div> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </figure>
+      </Reveal>
+    </section>
+  );
+}
+
+function Trust() {
+  return (
+    <section className="section" id="security" aria-labelledby="security-title">
+      <Reveal>
+        <span className="eyebrow">Private by design</span>
+        <h2 id="security-title" className="display">Your models stay on <em>your</em> machines.</h2>
+        <p className="dim lead">Run {BRAND.name} yourself and requests stay inside your network. Your GPU servers need no port open to it.</p>
+      </Reveal>
+      <div className="trust-grid">
+        {TRUST.map((t, i) => (
+          <Reveal key={t.title} delay={i * 90}>
+            <article className="surface feature">
+              <span className="icon-tile"><Icon name={t.icon} /></span>
+              <h3>{t.title}</h3>
+              <p className="dim">{t.text}</p>
+            </article>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Audience() {
+  return (
+    <section className="section" id="who" aria-labelledby="who-title">
+      <Reveal>
+        <span className="eyebrow">Who it is for</span>
+        <h2 id="who-title" className="display">For people who run models on <em>their own</em> GPUs.</h2>
+      </Reveal>
+      <div className="audience-grid">
+        {AUDIENCE.map((a, i) => (
+          <Reveal key={a.title} delay={(i % 4) * 70}>
+            <article className="audience">
+              <h3>{a.title}</h3>
+              <p className="dim">{a.text}</p>
+            </article>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Requirements() {
+  return (
+    <section className="section split top" id="requirements" aria-labelledby="requirements-title">
+      <Reveal>
+        <span className="eyebrow">Before you start</span>
+        <h2 id="requirements-title" className="display">What your server <em>needs</em>.</h2>
+        <ul className="needs">
+          {NEEDS.map((n) => (
+            <li key={n.title}><strong>{n.title}</strong><span className="dim">{n.text}</span></li>
+          ))}
+        </ul>
+      </Reveal>
+      <Reveal delay={120}>
+        <div className="surface not-built">
+          <span className="eyebrow">Straight with you</span>
+          <h3>Not built yet</h3>
+          <ul>
+            {NOT_BUILT.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <p className="dim">If one of these decides it for you, better to know now.</p>
         </div>
       </Reveal>
     </section>
@@ -233,8 +338,8 @@ function Priority() {
       <Reveal>
         <span className="eyebrow">Priority</span>
         <h2 id="priority-title" className="display">When two models want one GPU, the <em>important</em> one goes first.</h2>
-        <p className="dim lead">Give each model a number. If both have requests waiting, the higher one is next. The other finishes what it is already answering, never mid-sentence, and steps aside.</p>
-        <p className="dim">A lower-priority model never interrupts a busy higher one, and models with equal priority simply take turns.</p>
+        <p className="dim lead">Give each model a number. If both have requests waiting, the higher one is next. The other finishes what it is already answering and steps aside.</p>
+        <p className="dim">A lower-priority model never interrupts a busy higher one, and equal priorities take turns. If something important cannot wait, you can switch on preemption, which stops a less important model’s running requests after a delay you choose. It is off by default.</p>
       </Reveal>
       <Reveal delay={120}>
         <ol className="timeline-demo surface">
@@ -353,8 +458,9 @@ function Footer({ signedIn }: { signedIn: boolean }) {
       <Logo size={22} to="/" />
       <nav aria-label="Footer">
         <a href="#how">How it works</a>
-        <a href="#connect">Connect</a>
-        <a href="#features">Features</a>
+        <a href="#verify">Verify</a>
+        <a href="#security">Security</a>
+        <a href="#requirements">Requirements</a>
         <a href="#faq">FAQ</a>
         <Link to={signedIn ? "/overview" : "/signin"}>{signedIn ? "Dashboard" : "Sign in"}</Link>
       </nav>

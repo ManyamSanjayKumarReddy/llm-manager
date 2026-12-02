@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { setCsrfToken } from "../src/api/client";
 import { App } from "../src/App";
+import { NEEDS } from "../src/features/landing/content";
 import { mockApi, page, stats, status, visit } from "./helpers";
 
 const notLoggedIn = () => ({ status: 401, body: { detail: "not logged in" } });
@@ -37,11 +41,11 @@ describe("landing page", () => {
     mockApi({ "GET /api/auth/me": notLoggedIn });
     render(<App />);
     await screen.findByRole("heading", { level: 1 });
-    for (const heading of [/hostage/, /Three steps/, /One command connects a GPU server/, /Everything around the wake-up/, /important one goes first/, /Same API/, /Straight answers/, /Give your GPUs a rest/]) {
+    for (const heading of [/mostly idle/, /Connect, verify, then call it/, /One command connects a GPU server/, /Find the problem before a model does/, /stay on your machines/, /Everything around the wake-up/, /important one goes first/, /Same API/, /their own GPUs/, /What your server needs/, /Straight answers/, /Give your GPUs a rest/]) {
       expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
     }
     const nav = screen.getByRole("navigation", { name: "Page sections" });
-    const targets = [["How it works", "#how"], ["Connect", "#connect"], ["Features", "#features"], ["Priority", "#priority"], ["FAQ", "#faq"]] as const;
+    const targets = [["How it works", "#how"], ["Verify", "#verify"], ["Security", "#security"], ["Features", "#features"], ["Requirements", "#requirements"], ["FAQ", "#faq"]] as const;
     for (const [label, target] of targets) {
       expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", target);
       expect(document.querySelector(target)).not.toBeNull(); // the link points at a real section
@@ -53,6 +57,16 @@ describe("landing page", () => {
     render(<App />);
     expect(await screen.findByText("Illustration")).toBeInTheDocument();
     expect(screen.getByText(/Measured in our cloud test/)).toBeInTheDocument();
+  });
+
+  it("lists the same requirements as the server check, and says what is not built", async () => {
+    const headings = readFileSync(resolve(process.cwd(), "../docs/REQUIREMENTS.md"), "utf8")
+      .split("\n").filter((line) => line.startsWith("## ")).map((line) => line.slice(3));
+    expect(NEEDS.map((n) => n.title)).toEqual(headings);
+    mockApi({ "GET /api/auth/me": notLoggedIn });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Not built yet" })).toBeInTheDocument();
+    expect(screen.getByText("Example result")).toBeInTheDocument(); // the check shown is not live data
   });
 
   it("answers the common questions", async () => {
