@@ -8,8 +8,9 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
+from llm_manager.core.errors import InvalidInputError
 from llm_manager.core.models_config import EngineConfig
-from tests.conftest import PORTS, StackFactory, until_busy
+from tests.conftest import PORTS, StackFactory, model_state, until_busy
 from tests.fakes import FakeVLLM
 
 LONG = 5.0  # a request that would otherwise hold the GPU for far longer than any test waits
@@ -305,11 +306,86 @@ async def test_a_restart_needs_no_wait_when_vllm_aborts_on_sleep(make_stack: Sta
     assert "aborts" in sleep_detail(stack, "a")
 
 
-async def test_a_restart_still_sleeps_a_model_whose_activity_cannot_be_read(
+async def test_a_restart_leaves_a_model_awake_when_nothing_can_tell_if_it_is_busy(
     make_stack: StackFactory,
 ) -> None:
+    """Seen in production: /metrics closed, vLLM 0.10.1, a request still generating at deploy."""
+    stack = await make_stack()
+    stack.fakes["a"].metrics_enabled = False
+    await _restart_router_while_vllm_still_works(stack, "a", busy_s=60)
+    assert not stack.fakes["a"].sleeping
+    assert stack.ledger.violations == []
+    assert model_state(stack, "a") == "awake"
+    assert "kept_awake" in kinds(stack)
+
+
+async def test_a_model_kept_awake_still_serves_while_another_waits_for_its_gpu(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(queue_timeout_s=0.8, min_awake_s=0.1)
+    stack.fakes["a"].metrics_enabled = False
+    await _restart_router_while_vllm_still_works(stack, "a", busy_s=60)
+    token = await stack.api_key()
+    other = asyncio.create_task(stack.chat(token, "b"))  # b shares a GPU with a
+    await asyncio.sleep(0.4)  # past a's turn: it must still take its own requests
+    assert (await stack.chat(token, "a")).status_code == 200
+    assert (await other).status_code == 503  # not slept under a request nobody can see
+    assert not stack.fakes["a"].sleeping
+    assert stack.ledger.violations == []
+
+
+async def test_a_model_kept_awake_cannot_be_slept_by_hand_or_by_being_idle(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(idle_minutes=0.001)
+    stack.fakes["a"].metrics_enabled = False
+    await _restart_router_while_vllm_still_works(stack, "a", busy_s=60)
+    with pytest.raises(InvalidInputError, match="restart its container"):
+        await stack.container.manager.sleep_now("a")
+    await asyncio.sleep(0.4)  # well past its idle time
+    assert not stack.fakes["a"].sleeping
+    assert stack.ledger.violations == []
+
+
+async def test_a_model_kept_awake_is_slept_as_usual_once_the_wait_is_over(
+    make_stack: StackFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("llm_manager.engine.manager._UNPROVEN_S", 0.5)
+    stack = await make_stack()
+    stack.fakes["a"].metrics_enabled = False
+    await _restart_router_while_vllm_still_works(stack, "a", busy_s=0.3)
+    token = await stack.api_key()
+    assert (await stack.chat(token, "b")).status_code == 200  # waited, then swapped
+    assert stack.fakes["a"].sleeping
+    assert stack.ledger.violations == []
+
+
+async def test_a_model_first_reached_after_the_restart_is_treated_the_same(
+    make_stack: StackFactory,
+) -> None:
+    """A server whose agent reconnects only after the router is back (a deploy)."""
+    stack = await make_stack()
+    manager = stack.container.manager
+    fake = stack.fakes["a"]
+    fake.metrics_enabled = False
+    manager.models["a"].reached = False  # as in a new router process
+    stack.dispatch.down.add(PORTS["a"])
+    await manager.startup()
+    assert model_state(stack, "a") == "down"
+    stack.ledger.wake("a")
+    fake.sleeping = False
+    fake.ghost_until = time.monotonic() + 60
+    stack.dispatch.down.discard(PORTS["a"])
+    await manager.refresh("a")
+    assert not fake.sleeping
+    assert "kept_awake" in kinds(stack)
+    assert stack.ledger.violations == []
+
+
+async def test_a_freshly_started_container_is_not_held_back(make_stack: StackFactory) -> None:
     stack = await make_stack()
     stack.fakes["a"].metrics_enabled = False
     await _restart_router_while_vllm_still_works(stack, "a", busy_s=0)
-    assert stack.fakes["a"].sleeping  # nothing to wait on: a fixed pause, as before
-    assert "fixed pause" in sleep_detail(stack, "a")
+    stack.container.manager.fresh("a")  # what starting or restarting its container does
+    await stack.container.manager.sleep_now("a")
+    assert stack.fakes["a"].sleeping

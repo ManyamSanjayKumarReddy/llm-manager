@@ -8,12 +8,16 @@ import httpx
 from llm_manager.core.models_config import EngineConfig, ModelSpec
 from llm_manager.engine import Manager
 from llm_manager.engine.backend import VllmBackend
-from tests.conftest import Stack, StackFactory, eventually, model_state
+from tests.conftest import Stack, StackFactory, eventually, model_state, until_busy
 from tests.fakes import Dispatch, FakeVLLM, Ledger
 
 
 async def run(stack: Stack, token: str, steps: list[tuple[float, str, str, float]]) -> list[str]:
-    """Start requests at the given times; return the labels in the order they finished."""
+    """Start requests at the given times; return the labels in the order they finished.
+
+    The clock starts once the first request is really running: on a loaded machine it can take
+    longer to get there than the gap to the next one, which would then simply arrive first.
+    """
     done: list[str] = []
 
     async def call(label: str, model: str, work_s: float) -> None:
@@ -21,9 +25,11 @@ async def run(stack: Stack, token: str, steps: list[tuple[float, str, str, float
         assert response.status_code == 200, (label, response.text)
         done.append(label)
 
-    tasks = []
+    _, first_label, first_model, first_work = steps[0]
+    tasks = [asyncio.create_task(call(first_label, first_model, first_work))]
+    await until_busy(stack, first_model)
     started = time.monotonic()
-    for at, label, model, work_s in steps:
+    for at, label, model, work_s in steps[1:]:
         await asyncio.sleep(max(0.0, at - (time.monotonic() - started)))
         tasks.append(asyncio.create_task(call(label, model, work_s)))
     await asyncio.gather(*tasks)
@@ -47,7 +53,7 @@ async def test_a_waiting_higher_priority_model_makes_the_awake_one_yield_at_once
     stack = await make_stack(min_awake_s=30, priorities={"a": 5})
     done = await run(stack, await stack.api_key(), ORDER)
     assert done.index("a") < done.index("b2")  # b finished what it was doing, then handed over
-    assert done[0] == "b1"  # but nothing running was cut short
+    assert done[0] == "b1", done  # but nothing running was cut short
     assert stack.ledger.violations == []
 
 

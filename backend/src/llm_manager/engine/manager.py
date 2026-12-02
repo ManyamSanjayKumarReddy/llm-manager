@@ -6,7 +6,8 @@ The whole design in six rules:
 2. Two models that share a GPU are never AWAKE together.
 3. A request needs its model AWAKE; if it is not, the request waits while the conflicting
    model(s) are put to sleep and the one it needs is woken.
-4. A model is never put to sleep while it has requests running.
+4. A model is never put to sleep while it has requests running, nor (after a router restart)
+   while it might: see ``_keep_awake``.
 5. A model that waited gets a turn: after ``min_awake_s`` the awake model stops taking
    new requests so the waiting one can swap in (no starvation).
 6. Every state change happens under one lock, so two requests can never put each
@@ -57,6 +58,7 @@ _ABORT_SETTLE_S = 3.0  # least time between a cancelled request and /sleep (see 
 _CALIBRATE_GAP_S = 0.5  # before a stop: gap between the two counter readings
 _QUIET_S = 2.0  # the engine counts as stopped once it has processed no tokens for this long
 _QUIET_LIMIT_S = 20.0  # ... and a model still working after this long is left alone
+_UNPROVEN_S = 900.0  # how long a model that may still run an earlier router's requests stays awake
 _FOUND_AWAKE = frozenset({"startup", "adopted"})  # sleeps of models we found awake, not served
 _ASLEEP_CHECK_S = 1.0  # a sleeping container is asked whether it is still there at most this often
 _DOWN_RETRIES = 2  # a failed check is repeated this many times before the model counts as down
@@ -195,6 +197,7 @@ class Manager:
             return State.DOWN
         model.starting = False
         model.detail = None
+        model.reached = True
         return State.ASLEEP if asleep else State.AWAKE
 
     async def _explain(self, model: ModelRuntime) -> None:
@@ -208,8 +211,17 @@ class Manager:
         model.starting = diagnosis.starting if diagnosis else False
         model.detail = diagnosis.detail if diagnosis else None
 
-    async def _go_to_sleep(self, model: ModelRuntime, reason: str) -> bool:
-        """Sleep a model already marked SLEEPING. Returns True if it is now asleep."""
+    async def _go_to_sleep(
+        self, model: ModelRuntime, reason: str, *, inherited: bool = False
+    ) -> bool:
+        """Sleep a model already marked SLEEPING. Returns True if it is now asleep.
+
+        ``inherited``: the first time this router sees the container, and it is awake: requests
+        of an earlier router process (a deploy) may still be running in it.
+        """
+        if inherited and not await self._can_prove_idle(model):
+            await self._keep_awake(model)
+            return False
         if reason in _FOUND_AWAKE:
             # We did not start this model's work, so requests of an earlier router process may
             # still be running in it (the connection is gone, vLLM has not noticed). Treat them
@@ -230,6 +242,36 @@ class Manager:
             log.info("model %s -> asleep (%s)", model.name, reason)
         await self._set_state(model, new_state)
         return new_state is State.ASLEEP
+
+    async def _can_prove_idle(self, model: ModelRuntime) -> bool:
+        """Can anything make sure no request is left behind before this model is slept?"""
+        if await self._backend.sleep_aborts_requests(model.spec):
+            return True
+        return await self._backend.activity(model.spec) is not None  # counters to watch
+
+    async def _keep_awake(self, model: ModelRuntime) -> None:
+        """Leave a model awake that may be working for a router that is gone.
+
+        vLLM neither aborts on /sleep nor says whether it is busy, so sleeping it now could free
+        the GPU under a running request and kill the engine. It keeps serving; after
+        ``_UNPROVEN_S`` any such request has had its time and the model can be slept as usual.
+        """
+        model.unproven_until = time.monotonic() + _UNPROVEN_S
+        detail = (
+            f"found awake and not put to sleep for {_UNPROVEN_S / 60:.0f} min: it may still be "
+            "running requests from before, and this vLLM neither aborts them on sleep nor "
+            "reports activity (/metrics). Models that need its GPU wait; restarting its "
+            "container frees it at once"
+        )
+        self._event(model, "kept_awake", detail)
+        log.warning("model %s: %s", model.name, detail)
+        await self._set_state(model, State.AWAKE)
+
+    def fresh(self, name: str) -> None:
+        """The container was just (re)started: nothing from before can be running in it."""
+        model = self._get(name)
+        model.reached = True
+        model.unproven_until = float("-inf")
 
     async def _drain(self, model: ModelRuntime) -> str:
         """Make sure vLLM has really dropped cancelled requests before its GPU memory is freed.
@@ -310,6 +352,8 @@ class Manager:
         if model.state is State.DOWN:
             raise UnavailableError(_down_message(model), _RETRY_AFTER_DOWN_S)
         if model.state is State.AWAKE:
+            if model.unproven_until > now:
+                return _Verdict.GO  # nobody can swap it out yet, so there is no turn to give up
             for other in self._competitors(model):
                 if other.spec.priority > model.spec.priority:
                     return _Verdict.WAIT  # a more important model is waiting: yield at once
@@ -337,6 +381,8 @@ class Manager:
         if busy:  # drain: never sleep a model that is serving requests ...
             self._preempt_if_due(model, busy, waited_s)  # ... unless it must give way
             return _Verdict.WAIT
+        if any(o.unproven_until > now for o in in_the_way):
+            return _Verdict.WAIT  # it may be working for a router that is gone (see _keep_awake)
         if any(
             o.spec.priority > model.spec.priority
             and now - o.last_used < self.config.priority_hold_s
@@ -598,6 +644,11 @@ class Manager:
                     f"{name} is {model.state.value} with {model.inflight} running and "
                     f"{model.waiting} waiting request(s); try again when it is idle"
                 )
+            if model.unproven_until > time.monotonic():
+                raise InvalidInputError(
+                    f"{name} may still be running requests from before the router restarted, "
+                    "and vLLM cannot say: restart its container, or try again later"
+                )
             model.state = State.SLEEPING
         await self._go_to_sleep(model, "manual")
 
@@ -622,6 +673,7 @@ class Manager:
         makes the dashboard and the next request see the truth at once.
         """
         model = self._get(name)
+        first_sight = not model.reached
         found = await self._probe(model)
         sleep_it = False
         async with self._cond:
@@ -640,7 +692,7 @@ class Manager:
                 self._event(model, "back_online", "awake")
             self._cond.notify_all()
         if sleep_it:
-            await self._go_to_sleep(model, "adopted")
+            await self._go_to_sleep(model, "adopted", inherited=first_sight)
 
     async def reconfigure(self, config: EngineConfig) -> None:
         """Apply new timings at once; requests that are already waiting use them too."""
@@ -668,7 +720,7 @@ class Manager:
                 if model.state is State.AWAKE:
                     async with self._cond:
                         model.state = State.SLEEPING
-                    await self._go_to_sleep(model, "startup")
+                    await self._go_to_sleep(model, "startup", inherited=True)
             summary = ", ".join(f"{n}={m.state.value}" for n, m in self.models.items())
             self._event(None, "startup", summary)
             for model in self.models.values():
@@ -694,6 +746,7 @@ class Manager:
                 if (
                     model.state is State.AWAKE
                     and model.inflight == 0
+                    and model.unproven_until <= now
                     and now - model.last_used > model.spec.idle_seconds
                 ):
                     model.state = State.SLEEPING
@@ -760,6 +813,7 @@ class Manager:
             restart = self.restart_container
             if restart is None or not await restart(model.spec):
                 return  # its agent is not connected: nothing was tried
+            self.fresh(model.name)
             model.restarts += 1
             model.last_restart = time.monotonic()
             self._event(model, "auto_restart", f"attempt {model.restarts} of {limit}: {reason}")
@@ -784,6 +838,7 @@ class Manager:
             return
         model.reprobing = True
         model.checked_at = now
+        first_sight = not model.reached
         try:
             found = await self._probe(model)
             if found is State.DOWN:
@@ -797,7 +852,7 @@ class Manager:
             model.reprobing = False
         self._event(model, "back_online", found.value)
         if found is State.AWAKE:
-            await self._go_to_sleep(model, "adopted")
+            await self._go_to_sleep(model, "adopted", inherited=first_sight)
 
     async def _recheck_asleep(self, model: ModelRuntime) -> None:
         """A model we think is asleep may have been stopped, or restarted (fresh, so awake)."""

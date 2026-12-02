@@ -41,6 +41,10 @@ class ModelRuntime:
     waiting: int = 0  # requests waiting for this model to become ready
     last_used: float = field(default_factory=time.monotonic)
     aborted_at: float = float("-inf")  # when a request of this model was last cancelled
+    # Has this router reached the container before? Until then, work it is doing is not ours.
+    reached: bool = False
+    # Until then it may be running requests nobody can see or ask about: never put it to sleep.
+    unproven_until: float = float("-inf")
     checked_at: float = field(default_factory=time.monotonic)  # last asked: is it still there?
     awake_since: float = field(default_factory=time.monotonic)
     # Set while a higher-priority model has asked for this model's running requests to stop.

@@ -331,6 +331,8 @@ class ContainerService:
             if model.stopped_by_admin != stopped:
                 await ManagedModel.filter(id=model.id).update(stopped_by_admin=stopped)
             self._manager.hold(model.name, stopped)
+            if not stopped:
+                self._manager.fresh(model.name)  # (re)started: nothing old runs in it
             await self._manager.refresh(model.name)
         return self._out(raw, model)
 

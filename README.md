@@ -27,6 +27,10 @@ browser ──(sign-in)───┘        └─ PostgreSQL (Docker)
 - **Priority:** when models sharing a GPU both have requests waiting, the higher number goes first. A lower-priority
   model never interrupts a higher one that is serving or served within the priority hold.
 - Every model sleeps after its own idle time, whatever its priority.
+- **After a restart of Wakeful (a deploy):** requests the old process was serving may still be running inside vLLM. A model
+  found awake is put to sleep only if that is safe: vLLM aborts them on `/sleep` (0.17+ or the `abortsleep` image), or its
+  `/metrics` show when it has stopped. If neither, it **stays awake for 15 minutes** and keeps serving; models that need
+  its GPU wait (and get `503` after the queue timeout). Restarting its container frees it at once.
 - **Preemption (off by default):** a running request is normally never stopped. With stopping switched on (for example after 30 s), a request that has
   waited 30 s for a model with a **lower** priority stops that model's running requests (they get `503` + `Retry-After`;
   streams end with an error event) and takes the GPU. Equal or higher priorities are never stopped. Keep it below the queue timeout.
