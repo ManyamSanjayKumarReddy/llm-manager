@@ -13,6 +13,7 @@ dependencies = [
     "pydantic-settings>=2.16.2",
     "tortoise-orm[asyncpg]>=1.1.9",
     "uvicorn[standard]>=0.54.0",
+    "wakeful-mcp",
 ]
 
 [project.scripts]
@@ -77,3 +78,6 @@ ignore_missing_imports = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.uv.sources]
+wakeful-mcp = { path = "../mcp-server", editable = true }

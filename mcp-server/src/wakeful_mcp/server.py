@@ -1,13 +1,14 @@
 """The MCP tools. Each one reads one thing from Wakeful; none changes anything.
 
-Run it with ``wakeful-mcp``: it talks MCP over stdin and stdout, so nothing else may print there.
+Wakeful serves them itself at ``/api/mcp``. ``wakeful-mcp`` runs the same tools as a local program
+(MCP over stdin and stdout, so nothing else may print there) for assistants that need that.
 """
 
 import os
 import re
 import sys
 from collections.abc import Mapping
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -33,13 +34,21 @@ Hours = Annotated[int, Field(ge=1, le=720, description="how many hours back")]
 Limit = Annotated[int, Field(ge=1, le=_PAGE, description="how many events")]
 
 
+class Reader(Protocol):
+    """Anything that can GET under ``/api/read``."""
+
+    async def get(self, path: str, params: Mapping[str, str | int] | None = None) -> Any:
+        """The JSON at ``/api/read/<path>``, or ``WakefulError``."""
+        ...
+
+
 def _server_path(name: str, what: str) -> str:
     if not _SERVER_NAME.fullmatch(name):  # it becomes part of a URL
         raise ToolError("that is not a server name: use one from list_servers")
     return f"servers/{name}/{what}"
 
 
-def build_server(api: Wakeful) -> MCPServer:
+def build_server(api: Reader) -> MCPServer:
     """The server and its tools, reading through ``api``."""
     server = MCPServer("wakeful", instructions=_INSTRUCTIONS)
 

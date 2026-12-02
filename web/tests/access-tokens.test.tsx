@@ -71,14 +71,15 @@ describe("access tokens", () => {
     const user = userEvent.setup();
     render(<App />);
     const setup = await screen.findByLabelText("Setup");
-    expect(setup).toHaveTextContent(`--env WAKEFUL_URL=${window.location.origin}`);
-    expect(setup).toHaveTextContent("WAKEFUL_TOKEN=wka_YOUR_TOKEN");
+    expect(setup).toHaveTextContent(`claude mcp add --transport http wakeful ${window.location.origin}/api/mcp`);
+    expect(setup).toHaveTextContent("Authorization: Bearer wka_YOUR_TOKEN");
+    expect(setup).not.toHaveTextContent("uv run"); // nothing to install
     await user.type(screen.getByLabelText("Token name"), "assistant");
     await user.click(screen.getByRole("button", { name: "Create token" }));
-    await waitFor(() => { expect(screen.getByLabelText("Setup")).toHaveTextContent("WAKEFUL_TOKEN=wka_the-secret-value"); });
+    await waitFor(() => { expect(screen.getByLabelText("Setup")).toHaveTextContent("Authorization: Bearer wka_the-secret-value"); });
     expect(screen.getByLabelText("Token to check")).toHaveValue("wka_the-secret-value");
     await user.click(screen.getByRole("button", { name: "JSON config" }));
-    expect(screen.getByLabelText("Setup")).toHaveTextContent('"WAKEFUL_TOKEN": "wka_the-secret-value"');
+    expect(screen.getByLabelText("Setup")).toHaveTextContent('"Authorization": "Bearer wka_the-secret-value"');
   });
 
   it("checks a token with only the token, and says what it can read", async () => {

@@ -1,18 +1,20 @@
 /** The text a person copies to connect an assistant, and the list of tools (see mcp-server/). */
 
 const PLACEHOLDER = "wka_YOUR_TOKEN";
-const FOLDER = "/path/to/llm-manager/mcp-server";
+
+/** Wakeful serves MCP itself, so an assistant needs only this address and a token. */
+export function mcpAddress(origin: string): string {
+  return `${origin}/api/mcp`;
+}
 
 export function clientCommand(origin: string, token: string): string {
-  return `claude mcp add wakeful \\
-  --env WAKEFUL_URL=${origin} \\
-  --env WAKEFUL_TOKEN=${token || PLACEHOLDER} \\
-  -- uv run --directory ${FOLDER} wakeful-mcp`;
+  return `claude mcp add --transport http wakeful ${mcpAddress(origin)} \\
+  --header "Authorization: Bearer ${token || PLACEHOLDER}"`;
 }
 
 export function clientJson(origin: string, token: string): string {
   return JSON.stringify(
-    { mcpServers: { wakeful: { command: "uv", args: ["run", "--directory", FOLDER, "wakeful-mcp"], env: { WAKEFUL_URL: origin, WAKEFUL_TOKEN: token || PLACEHOLDER } } } },
+    { mcpServers: { wakeful: { type: "http", url: mcpAddress(origin), headers: { Authorization: `Bearer ${token || PLACEHOLDER}` } } } },
     null,
     2,
   );

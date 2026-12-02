@@ -15,7 +15,7 @@ browser ──(sign-in)───┘        └─ PostgreSQL (Docker)
 | `backend/` | FastAPI, Tortoise ORM, Pydantic, Aerich, uv |
 | `web/` | Dashboard and landing page: React + TypeScript + Vite (built to `web/dist`, served by the backend) |
 | `agent/` | Optional small service for a GPU server: lets the dashboard start, stop, create and remove its vLLM containers and show its GPU, RAM and disk (see `agent/README.md`) |
-| `mcp-server/` | Optional read-only MCP server, so an AI assistant can ask about models and servers (see its README) |
+| `mcp-server/` | The read-only MCP tools: used by the backend at `/api/mcp`, and runnable as a local program |
 | `scripts/` | `make-cert.sh` (self-signed certificate), `bootstrap.sh` (start model containers one at a time), `vllm-abort-sleep/` (build a vLLM 0.10.1 image whose `/sleep` aborts running requests, see Scheduling) |
 
 ## Scheduling
@@ -140,10 +140,10 @@ Settings are listed in `.env.example`.
 
 ## Ask an assistant (MCP)
 
-[`mcp-server/`](mcp-server/README.md) is a read-only MCP server: an AI assistant can ask which models are awake, whether a
-server is ready and what failed. It uses an **access token** (`wka_...`, made on the MCP page or with
-`llm-manager create-access-token`) that opens only `/api/read`: no model calls, no changes, no people, keys, audit trail or
-container logs.
+Wakeful is a read-only MCP server at `/api/mcp`: an AI assistant can ask which models are awake, whether a server is ready
+and what failed. Nothing to install: it needs the address and an **access token** (`wka_...`, made on the MCP page or with
+`llm-manager create-access-token`) that opens only reading: no model calls, no changes, no people, keys, audit trail or
+container logs. The tools live in [`mcp-server/`](mcp-server/README.md), which can also run them as a local program.
 
 ## What a GPU server needs
 

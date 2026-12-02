@@ -1,10 +1,11 @@
 import { useState, type SubmitEvent } from "react";
 
 import { checkAccessToken, type TokenCheck } from "../../api/client";
+import { BRAND } from "../../brand";
 import { CopyButton } from "../../components/CopyButton";
 import { Field, PageHead } from "../../components/ui";
 import { AccessTokens } from "./AccessTokens";
-import { clientCommand, clientJson, TOOLS } from "./setup";
+import { clientCommand, clientJson, mcpAddress, TOOLS } from "./setup";
 
 /** Everything about letting an AI assistant read Wakeful: token, setup, a test, and what it sees. */
 export function Mcp() {
@@ -51,7 +52,7 @@ function Setup({ token }: { token: string }) {
   return (
     <section className="surface stack" aria-label="Add it to your assistant">
       <div className="section-title"><h2>Add it to your assistant</h2><span className="count">Step 2</span></div>
-      <p className="dim hint">Run this on the computer where your assistant runs. It needs this repository and <code>uv</code>; replace <code>/path/to/llm-manager</code> with where it is.</p>
+      <p className="dim hint">Nothing to install: {BRAND.name} is the MCP server, at <code>{mcpAddress(origin)}</code>. Run this on the computer where your assistant runs. With a self-signed certificate, tell the assistant to trust it (for Claude Code, set <code>NODE_EXTRA_CA_CERTS</code> to the certificate file).</p>
       <div className="mcp-bar">
         <div className="segmented" role="group" aria-label="Assistant">
           {CLIENTS.map((c) => <button key={c.id} type="button" aria-pressed={client === c.id} onClick={() => { setClient(c.id); }}>{c.label}</button>)}

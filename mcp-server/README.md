@@ -1,23 +1,23 @@
 # wakeful-mcp
 
 Ask an AI assistant about your Wakeful install: which models are awake, whether a server is ready, how much each model
-was used, and why something failed. It is an [MCP](https://modelcontextprotocol.io) server that talks over stdin and
-stdout.
+was used, and why something failed, over [MCP](https://modelcontextprotocol.io). These are the tools; Wakeful serves them
+itself, and this folder can also run them as a local program.
 
 **It only reads.** No tool starts, stops, creates or changes anything.
 
-## Set up
+## Set up: nothing to install
+
+Wakeful serves MCP itself at `https://<your wakeful>/api/mcp`.
 
 1. In the dashboard open **MCP** and create an access token. It starts with `wka_` and is shown once; the same page fills in
-   the setup text below and can check that the token works.
-   (Or, on the Wakeful server, from `backend/`: `uv run llm-manager create-access-token --label assistant`.)
-2. Add the server to your MCP client. For Claude Code:
+   the setup text and can check that the token works. (Or, on the Wakeful server, from `backend/`:
+   `uv run llm-manager create-access-token --label assistant`.)
+2. Add it to your assistant. For Claude Code:
 
    ```bash
-   claude mcp add wakeful \
-     --env WAKEFUL_URL=https://wakeful.example.com \
-     --env WAKEFUL_TOKEN=wka_... \
-     -- uv run --directory /path/to/llm-manager/mcp-server wakeful-mcp
+   claude mcp add --transport http wakeful https://wakeful.example.com/api/mcp \
+     --header "Authorization: Bearer wka_..."
    ```
 
    For clients configured with JSON:
@@ -26,13 +26,27 @@ stdout.
    {
      "mcpServers": {
        "wakeful": {
-         "command": "uv",
-         "args": ["run", "--directory", "/path/to/llm-manager/mcp-server", "wakeful-mcp"],
-         "env": { "WAKEFUL_URL": "https://wakeful.example.com", "WAKEFUL_TOKEN": "wka_..." }
+         "type": "http",
+         "url": "https://wakeful.example.com/api/mcp",
+         "headers": { "Authorization": "Bearer wka_..." }
        }
      }
    }
    ```
+
+With a self-signed certificate the assistant must be told to trust it (for Claude Code: `NODE_EXTRA_CA_CERTS=/path/to/cert.pem`).
+
+## For assistants that only run local programs
+
+This folder is also a program that speaks MCP over stdin and stdout and asks Wakeful from your computer. It needs this
+repository and [`uv`](https://docs.astral.sh/uv/):
+
+```bash
+claude mcp add wakeful \
+  --env WAKEFUL_URL=https://wakeful.example.com \
+  --env WAKEFUL_TOKEN=wka_... \
+  -- uv run --directory /path/to/llm-manager/mcp-server wakeful-mcp
+```
 
 | Setting | |
 |---|---|

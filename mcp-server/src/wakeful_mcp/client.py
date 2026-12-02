@@ -73,6 +73,10 @@ class Wakeful:
             follow_redirects=False,  # never carry the token somewhere else
         )
 
+    async def aclose(self) -> None:
+        """Let go of the connection."""
+        await self._http.aclose()
+
     async def get(self, path: str, params: Mapping[str, str | int] | None = None) -> Any:
         """The JSON at ``/api/read/<path>``."""
         try:

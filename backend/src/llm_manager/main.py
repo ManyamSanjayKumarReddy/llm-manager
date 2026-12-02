@@ -13,6 +13,7 @@ from tortoise.contrib.fastapi import RegisterTortoise
 from llm_manager.api.container import build_container
 from llm_manager.api.deps import require_leader
 from llm_manager.api.errors import register_exception_handlers
+from llm_manager.api.mcp import mount_mcp
 from llm_manager.api.middleware import OriginCheckMiddleware, SecurityHeadersMiddleware
 from llm_manager.api.routers import (
     access_tokens,
@@ -117,6 +118,7 @@ def create_app(
                 settings, Manager(timings, backend, models, starting=True), http, tunnels
             )
             app.state.container = container
+            await stack.enter_async_context(app.state.mcp.running())  # /api/mcp
             refreshes: set[asyncio.Task[None]] = set()
 
             def agent_connected(server: str) -> None:
@@ -224,6 +226,7 @@ def create_app(
         proxy,
     ):
         app.include_router(module.router, dependencies=[Depends(require_leader)])
+    app.state.mcp = mount_mcp(app)
     dist = settings.web_dist_path
     if dist is not None and (dist / "index.html").is_file():
         # Mounted last, so every API route above wins.
