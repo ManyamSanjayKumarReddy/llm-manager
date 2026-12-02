@@ -141,7 +141,7 @@ Settings are listed in `.env.example`.
 ## Ask an assistant (MCP)
 
 [`mcp-server/`](mcp-server/README.md) is a read-only MCP server: an AI assistant can ask which models are awake, whether a
-server is ready and what failed. It uses an **access token** (`wka_...`, made on the API keys page or with
+server is ready and what failed. It uses an **access token** (`wka_...`, made on the MCP page or with
 `llm-manager create-access-token`) that opens only `/api/read`: no model calls, no changes, no people, keys, audit trail or
 container logs.
 

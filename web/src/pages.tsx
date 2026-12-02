@@ -6,6 +6,7 @@ import { Account } from "./features/account/Account";
 import { Connect } from "./features/connect/Connect";
 import { Audit } from "./features/audit/Audit";
 import { History } from "./features/history/History";
+import { Mcp } from "./features/mcp/Mcp";
 import { ApiKeys } from "./features/keys/ApiKeys";
 import { Models } from "./features/models/Models";
 import { Overview } from "./features/overview/Overview";
@@ -39,6 +40,7 @@ export const PAGES: readonly DashboardPage[] = [
   { path: "/history", title: "History", icon: "clock", nav: true, group: "Activity", view: <History /> },
   { path: "/api-keys", title: "API keys", icon: "key", admin: true, nav: true, group: "Developers", view: <ApiKeys /> },
   { path: "/connect", title: "Connect", icon: "plug", nav: true, group: "Developers", view: <Connect /> },
+  { path: "/mcp", title: "MCP", icon: "spark", admin: true, nav: true, group: "Developers", view: <Mcp /> },
   { path: "/users", title: "Users", icon: "users", admin: true, nav: true, group: "Admin", view: <Users /> },
   { path: "/scheduling", title: "Scheduling", icon: "sliders", admin: true, nav: true, group: "Admin", view: <Scheduling /> },
   { path: "/audit", title: "Audit", icon: "list", admin: true, nav: true, group: "Admin", view: <Audit /> },

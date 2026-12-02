@@ -83,7 +83,7 @@ export function Servers() {
       <Modal open={containerServer !== undefined} onClose={() => { setContainersFor(undefined); }} label="Containers" size="fit">
         {containerServer ? <ContainersDialog server={containerServer} onClose={() => { setContainersFor(undefined); }} onChanged={() => { void servers.reload(); }} /> : null}
       </Modal>
-      <Modal open={verifyServer !== undefined} onClose={() => { setVerifyFor(undefined); }} label="Verify server" size="md">
+      <Modal open={verifyServer !== undefined} onClose={() => { setVerifyFor(undefined); }} label="Verify server" size="fit">
         {verifyServer ? <VerifyDialog server={verifyServer} onClose={() => { setVerifyFor(undefined); }} onChanged={refresh} /> : null}
       </Modal>
       <Modal open={editServer !== undefined} onClose={() => { setEditFor(undefined); }} label="Edit server" size="md">

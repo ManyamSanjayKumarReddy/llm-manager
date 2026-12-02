@@ -13,15 +13,31 @@
 .attention-item span.dim { display: block; font-size: 13px; line-height: 1.45; }
 .attention-item .btn { min-width: 9rem; justify-content: center; }
 
-/* Getting started (Overview) */
-.checklist { display: grid; gap: 0; }
-.check-step { display: grid; grid-template-columns: 28px 1fr auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--hair); min-height: 64px; }
-.check-step:first-child { border-top: 0; }
-.check-step .check-mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hair-strong); display: grid; place-items: center; font-size: 12px; }
-.check-step.done .check-mark { background: var(--foam); border-color: var(--foam); color: #04121c; }
-.check-step strong { display: block; line-height: 1.4; }
-.check-step .dim { font-size: 13px; line-height: 1.45; }
-.check-step .btn { min-width: 9rem; justify-content: center; white-space: nowrap; }
+/* Overview: the live picture, with getting started in a column beside it */
+.overview, .overview-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
+.overview-rail { min-width: 0; }
+.setup { display: grid; gap: 12px; padding: 18px; }
+.setup ol { list-style: none; margin: 0; padding: 0; display: grid; }
+.setup li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; padding: 11px 0; border-top: 1px solid var(--hair); }
+.setup li > div { display: grid; gap: 6px; justify-items: start; }
+.setup li strong { font-weight: 500; font-size: 13.5px; line-height: 22px; }
+.setup li.done strong { color: var(--faint); font-weight: 400; }
+.setup li p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--dim); }
+.setup-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--hair-strong); font-size: 11px; color: var(--dim); }
+.setup li.done .setup-mark { background: rgba(126, 226, 200, 0.16); border-color: rgba(126, 226, 200, 0.45); color: var(--foam); }
+.setup li.next .setup-mark { border-color: var(--tide); color: var(--tide); }
+.setup-link { font-size: 13px; text-decoration: none; }
+.setup-link:hover { text-decoration: underline; }
+.setup-toggle { display: none; justify-self: start; }
+@media (min-width: 1200px) {
+  .overview.with-rail { grid-template-columns: minmax(0, 1fr) 312px; align-items: start; }
+  .overview-rail { position: sticky; top: calc(var(--header-h) + 56px); }
+}
+@media (max-width: 1199px) {
+  .overview-rail { order: -1; }
+  .setup:not(.open) li:not(.next) { display: none; }
+  .setup-toggle { display: inline-flex; }
+}
 
 /* Preflight findings (Add model) */
 .findings { display: grid; gap: 8px; }
@@ -33,9 +49,3 @@
 .timeline .d.resumed, .timeline .d.auto_restart { background: var(--foam); }
 .timeline .d.restart_gave_up, .timeline .d.restart_failed, .timeline .d.alert_model_down, .timeline .d.alert_agent_offline, .timeline .d.alert_delivery_failed { background: var(--rose); }
 .timeline .d.alert_model_recovered, .timeline .d.alert_agent_recovered { background: var(--lime); }
-
-/* on a phone the action goes under the text instead of squeezing it */
-@media (max-width: 560px) {
-  .check-step { grid-template-columns: 28px minmax(0, 1fr); align-items: start; }
-  .check-step > :last-child { grid-column: 2; justify-self: start; }
-}

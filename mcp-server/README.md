@@ -8,7 +8,8 @@ stdout.
 
 ## Set up
 
-1. In the dashboard open **API keys**, and under **Access tokens** create one. It starts with `wka_` and is shown once.
+1. In the dashboard open **MCP** and create an access token. It starts with `wka_` and is shown once; the same page fills in
+   the setup text below and can check that the token works.
    (Or, on the Wakeful server, from `backend/`: `uv run llm-manager create-access-token --label assistant`.)
 2. Add the server to your MCP client. For Claude Code:
 
@@ -58,7 +59,7 @@ stdout.
 An access token opens `/api/read` and nothing else: no people, API keys, audit trail or container logs, no model calls,
 no changes. It can see model and server names, addresses, usage per key label and event text. **Whatever the assistant
 reads goes to the model behind your assistant**, so connect it only to an assistant allowed to see that. Revoke a token on
-the API keys page; one made by an admin also stops working when that person stops being an admin.
+the MCP page; one made by an admin also stops working when that person stops being an admin.
 
 ## Develop
 

@@ -49,6 +49,9 @@ describe("Verify this server", () => {
     expect(within(dialog).getByText("Run nvidia-ctk runtime configure.")).toBeInTheDocument();
     expect(within(dialog).getByText("Allow outbound HTTPS.")).toBeInTheDocument();
     expect(within(dialog).getByText("2 GPU(s): RTX 4090.")).toBeInTheDocument();
+    const problems = within(within(dialog).getByRole("list", { name: "Needs your attention" })).getAllByRole("listitem");
+    expect(problems.map((p) => p.className)).toEqual(["fail", "warn"]); // what blocks comes first
+    expect(within(within(dialog).getByRole("list", { name: "Passed" })).getAllByRole("listitem")).toHaveLength(1);
     expect(calls.filter((c) => c.key === "POST /api/servers/edge/verify")).toHaveLength(1);
   });
 
@@ -58,7 +61,7 @@ describe("Verify this server", () => {
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Verify" }));
     const dialog = await screen.findByRole("dialog", { name: "Verify server" });
-    expect(await within(dialog).findByText(/Ready\./)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Ready for models/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Run again" }));
     await waitFor(() => { expect(calls.filter((c) => c.key === "POST /api/servers/edge/verify")).toHaveLength(2); });
   });

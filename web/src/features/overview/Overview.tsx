@@ -11,6 +11,8 @@ import { Icon } from "../../components/Icon";
 import { Link } from "../../router/Link";
 import { useUser } from "../auth/context";
 import { LogsDialog } from "../servers/LogsDialog";
+import { GetStarted } from "./GetStarted";
+import { setupSteps } from "./setup";
 
 const REFRESH_MS = 2000;
 const SLOW_MS = 10_000; // what the setup steps look at changes rarely
@@ -101,8 +103,12 @@ function Content({ data }: { data: StatusData }) {
   const wakes = models.filter(([, m]) => m.avg_wake_s != null);
   const avgWake = wakes.length ? wakes.reduce((s, [, m]) => s + (m.avg_wake_s ?? 0), 0) / wakes.length : null;
 
+  const setup = isAdmin && servers.data && keys.data ? setupSteps({ servers: servers.data, models: models.length, keys: keys.data.total, requests }) : [];
+  const unfinished = setup.some((step) => !step.done);
+
   return (
-    <>
+    <div className={`overview ${unfinished ? "with-rail" : ""}`}>
+    <div className="overview-main">
       <div>
         <div className="stats">
           <Stat label="Models awake" value={<><CountUp value={awake} />/{models.length}</>} />
@@ -134,8 +140,6 @@ function Content({ data }: { data: StatusData }) {
           </section>
         </div>
       ) : null}
-
-      {isAdmin && servers.data && keys.data ? <GetStarted servers={servers.data} models={models.length} keys={keys.data.total} requests={requests} /> : null}
 
       <div className="section-title">
         <h2>Your servers</h2>
@@ -186,7 +190,9 @@ function Content({ data }: { data: StatusData }) {
           )}
         </section>
       </div>
-    </>
+    </div>
+    {unfinished ? <aside className="overview-rail"><GetStarted steps={setup} /></aside> : null}
+    </div>
   );
 }
 
@@ -218,42 +224,6 @@ function ServerGroup({ group, onLogs }: { group: Group; onLogs?: (target: { serv
         {group.models.map(([name, model]) => <ModelCard key={name} name={name} model={model} onLogs={onLogs} />)}
       </div>
     </section>
-  );
-}
-
-/** The first steps for an admin, until each one is done. Gone once everything is set up. */
-function GetStarted({ servers, models, keys, requests }: { servers: Server[]; models: number; keys: number; requests: number }) {
-  const steps = [
-    { title: "Add a server", text: "Register the machine with GPUs that will run your models.", done: servers.length > 0, to: "/servers", action: "Add a server" },
-    { title: "Connect its agent", text: "One command on the server lets Wakeful control its containers, with no open port.", done: servers.some((s) => s.tunnel_connected), to: "/servers", action: "Connect agent" },
-    { title: "Verify the server", text: "Checks the GPUs, driver and Docker, and says what to fix before models run.", done: servers.some((s) => s.verified_at !== null), to: "/servers", action: "Verify" },
-    { title: "Add a model", text: "Create a vLLM container and register it, or register one you already run.", done: models > 0, to: "/models", action: "Add a model" },
-    { title: "Create an API key", text: "Programs call your models with a key.", done: keys > 0, to: "/api-keys", action: "Create a key" },
-    { title: "Send a first request", text: "Use the address and example on the Connect page.", done: requests > 0, to: "/connect", action: "Open Connect" },
-  ];
-  if (steps.every((s) => s.done)) return null;
-  const left = steps.filter((s) => !s.done).length;
-  return (
-    <div>
-      <section className="surface stack" aria-label="Get started">
-        <div className="section-title">
-          <h2>Get started</h2>
-          <span className="count">{left} {left === 1 ? "step" : "steps"} left</span>
-        </div>
-        <div className="checklist">
-          {steps.map((step, i) => (
-            <div key={step.title} className={`check-step ${step.done ? "done" : ""}`}>
-              <span className="check-mark" aria-hidden="true">{step.done ? "✓" : i + 1}</span>
-              <div>
-                <strong>{step.title}</strong>
-                <span className="dim">{step.text}</span>
-              </div>
-              {step.done ? <span className="dim">Done</span> : <Link className="btn small" to={step.to}>{step.action}</Link>}
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
   );
 }
 

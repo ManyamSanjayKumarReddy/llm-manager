@@ -116,6 +116,32 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
 
 const id = encodeURIComponent;
 
+/** What an access token can see right now. */
+export interface TokenCheck {
+  models: number;
+  awake: number;
+  servers: number;
+}
+
+/** Try an access token the way the MCP server uses it: no cookies, only the token. */
+export async function checkAccessToken(token: string): Promise<TokenCheck> {
+  async function read<T>(path: string): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(`/api/read/${path}`, { headers: { Authorization: `Bearer ${token}` }, credentials: "omit", cache: "no-store" });
+    } catch {
+      throw new ApiError(0, "Cannot reach the server.");
+    }
+    if (response.status === 401) throw new ApiError(401, "Wakeful refused this token: it is wrong or revoked.");
+    if (!response.ok) throw new ApiError(response.status, `Wakeful answered ${String(response.status)}.`);
+    return (await response.json()) as T;
+  }
+  const status = await read<StatusData>("status");
+  const servers = await read<Server[]>("servers"); // the status only lists servers that have models
+  const models = Object.values(status.models);
+  return { models: models.length, awake: models.filter((m) => m.state === "awake").length, servers: servers.length };
+}
+
 /** Paging plus optional filters for a list call. Empty filters are left out of the URL. */
 export interface ListQuery {
   page: number;

@@ -14,7 +14,7 @@ const token = (extra: Record<string, unknown> = {}) => ({
 
 describe("access tokens", () => {
   beforeEach(() => {
-    visit("/api-keys");
+    visit("/mcp");
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} takeRecords() { return []; } });
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
     vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
@@ -64,5 +64,43 @@ describe("access tokens", () => {
     expect(calls.some((c) => c.key === "DELETE /api/access-tokens/t1")).toBe(false);
     await user.click(screen.getByRole("button", { name: "Yes, revoke" }));
     await waitFor(() => { expect(screen.getByText("revoked")).toBeInTheDocument(); });
+  });
+
+  it("fills the new token into the setup text for either kind of assistant", async () => {
+    base(() => [], { "POST /api/access-tokens": () => ({ status: 201, body: { ...token(), token: "wka_the-secret-value" } }) });
+    const user = userEvent.setup();
+    render(<App />);
+    const setup = await screen.findByLabelText("Setup");
+    expect(setup).toHaveTextContent(`--env WAKEFUL_URL=${window.location.origin}`);
+    expect(setup).toHaveTextContent("WAKEFUL_TOKEN=wka_YOUR_TOKEN");
+    await user.type(screen.getByLabelText("Token name"), "assistant");
+    await user.click(screen.getByRole("button", { name: "Create token" }));
+    await waitFor(() => { expect(screen.getByLabelText("Setup")).toHaveTextContent("WAKEFUL_TOKEN=wka_the-secret-value"); });
+    expect(screen.getByLabelText("Token to check")).toHaveValue("wka_the-secret-value");
+    await user.click(screen.getByRole("button", { name: "JSON config" }));
+    expect(screen.getByLabelText("Setup")).toHaveTextContent('"WAKEFUL_TOKEN": "wka_the-secret-value"');
+  });
+
+  it("checks a token with only the token, and says what it can read", async () => {
+    let good = true;
+    const calls = base(() => [token()], {
+      "GET /api/read/status": () => (good ? { body: status } : { status: 401, body: { detail: "invalid access token" } }),
+      "GET /api/read/servers": () => ({ body: [{ name: "edge" }, { name: "spare" }] }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText("Token to check"), "wka_abc");
+    await user.click(screen.getByRole("button", { name: "Check connection" }));
+    expect(await screen.findByText(/Working\./)).toBeInTheDocument();
+    expect(screen.getByText(/Working\./).parentElement).toHaveTextContent("2 servers");
+    const sent = calls.find((c) => c.key === "GET /api/read/status")?.init;
+    expect(new Headers(sent?.headers).get("authorization")).toBe("Bearer wka_abc");
+    expect(sent?.credentials).toBe("omit"); // the session is not what is being tested
+    await waitFor(() => { expect(calls.filter((c) => c.key === "GET /api/access-tokens").length).toBeGreaterThan(1); }); // "last used" is read again
+
+    good = false;
+    await user.click(screen.getByRole("button", { name: "Check connection" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("refused this token");
+    expect(screen.getByRole("navigation", { name: "Sections" })).toBeInTheDocument(); // a bad token does not sign you out
   });
 });

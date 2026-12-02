@@ -57,7 +57,7 @@
   .side-shade { display: block; position: fixed; inset: 0; z-index: 25; border: 0; background: rgba(0, 0, 0, 0.55); }
 }
 
-.page { max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 32px) 64px; display: grid; gap: 20px; }
+.page { max-width: 1480px; width: 100%; margin: 0 auto; padding: 28px clamp(16px, 3vw, 32px) 64px; display: grid; gap: 20px; }
 .page-head { display: grid; gap: 6px; justify-items: start; padding-bottom: 20px; border-bottom: 1px solid var(--hair); }
 .page-head h1 { font-size: 26px; letter-spacing: -0.025em; }
 .page-head .eyebrow { display: none; }
@@ -166,7 +166,7 @@ dialog form { display: grid; gap: 16px; }
   background: rgba(7, 8, 10, 0.82); backdrop-filter: blur(14px) saturate(1.4); border-bottom: 1px solid var(--hair);
   transition: opacity 0.3s var(--ease), transform 0.3s var(--ease); }
 .page-pin.on { opacity: 1; transform: none; }
-.page-pin-inner { max-width: 1240px; margin: 0 auto; padding: 9px clamp(16px, 3vw, 32px); display: flex; align-items: center; gap: 14px; min-width: 0; }
+.page-pin-inner { max-width: 1480px; margin: 0 auto; padding: 9px clamp(16px, 3vw, 32px); display: flex; align-items: center; gap: 14px; min-width: 0; }
 .page-pin .eyebrow { display: none; }
 .page-pin strong { flex: none; font-weight: 600; font-size: 15px; }
 @media (max-width: 900px) { .page-pin { left: 0; } }

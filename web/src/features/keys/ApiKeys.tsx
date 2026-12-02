@@ -13,7 +13,6 @@ import { usePagedList } from "../../hooks/usePagedList";
 import { ago } from "../../lib/format";
 import { Link } from "../../router/Link";
 import { useToast } from "../toast/context";
-import { AccessTokens } from "./AccessTokens";
 
 export function ApiKeys() {
   const toast = useToast();
@@ -41,7 +40,7 @@ export function ApiKeys() {
   return (
     <div className="page">
       <PageHead eyebrow="Access" title="API keys">
-        Keys are how programs call your models. Each can be limited to certain models and a request rate.
+        Keys are how programs call your models. Each can be limited to certain models and a request rate. For AI assistants that only need to read, use <Link to="/mcp">MCP</Link>.
       </PageHead>
       {created ? <NewToken created={created} onDone={() => { setCreated(undefined); }} /> : null}
       <div>
@@ -89,8 +88,6 @@ export function ApiKeys() {
           <Pagination page={keys.page} pages={keys.pages} total={keys.total} pageSize={keys.pageSize} noun="keys" onPage={keys.setPage} onPageSize={keys.setPageSize} />
         </section>
       </div>
-
-      <div><AccessTokens /></div>
 
       <Modal open={revoking !== undefined} onClose={() => { setRevoking(undefined); }} label="Revoke key">
         <form method="dialog" onSubmit={(e) => { e.preventDefault(); void revoke(); }}>

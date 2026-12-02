@@ -10,9 +10,9 @@ import { ago } from "../../lib/format";
 import { useToast } from "../toast/context";
 
 /** Read-only tokens for programs that ask Wakeful about itself, such as the MCP server. */
-export function AccessTokens() {
+export function AccessTokens({ onCreated, version = 0 }: { onCreated?: (token: string) => void; version?: number }) {
   const toast = useToast();
-  const tokens = useAsync(() => api.accessTokens());
+  const tokens = useAsync(() => api.accessTokens(), undefined, version); // a new version reloads
   const [label, setLabel] = useState("");
   const [created, setCreated] = useState<CreatedAccessToken>();
   const [revoking, setRevoking] = useState<{ id: string; label: string }>();
@@ -20,7 +20,9 @@ export function AccessTokens() {
   async function create(event: SubmitEvent) {
     event.preventDefault();
     try {
-      setCreated(await api.createAccessToken(label.trim()));
+      const made = await api.createAccessToken(label.trim());
+      setCreated(made);
+      onCreated?.(made.token);
       setLabel("");
       await tokens.reload();
     } catch (err) {
@@ -43,7 +45,7 @@ export function AccessTokens() {
   const items = Array.isArray(tokens.data) ? tokens.data : [];
   return (
     <section className="surface stack" aria-label="Access tokens">
-      <div className="section-title"><h2>Access tokens</h2><span className="count">read-only</span></div>
+      <div className="section-title"><h2>Access tokens</h2><span className="count">Step 1 · read-only</span></div>
       <p className="dim">For an AI assistant through the Wakeful MCP server. A token can read models, servers, usage and events. It cannot call a model, change anything, or see people, keys or the audit trail.</p>
       <form className="row" onSubmit={(e) => void create(e)}>
         <Field label="Token name">
