@@ -7,7 +7,7 @@ export function visit(path: string): void {
 }
 
 
-type Handler = (init: RequestInit, query: URLSearchParams) => { status?: number; body?: unknown };
+type Handler = (init: RequestInit, query: URLSearchParams) => { status?: number; body?: unknown; headers?: Record<string, string> };
 
 /** Replace ``fetch`` with a router keyed by "METHOD /path"; records every call. */
 export function mockApi(routes: Record<string, Handler>) {
@@ -19,9 +19,9 @@ export function mockApi(routes: Record<string, Handler>) {
     calls.push({ key, init, query: new URLSearchParams(search) });
     const handler = routes[key];
     if (!handler) return Promise.resolve(new Response(JSON.stringify({ detail: `unmocked ${key}` }), { status: 500 }));
-    const { status = 200, body } = handler(init, new URLSearchParams(search));
+    const { status = 200, body, headers } = handler(init, new URLSearchParams(search));
     return Promise.resolve(
-      status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(body ?? {}), { status }),
+      status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(body ?? {}), { status, ...(headers ? { headers } : {}) }),
     );
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -52,21 +52,8 @@ export function page<T>(items: T[], query: URLSearchParams, total = items.length
 
 export const stats = [{ model: "gpt-oss-20b", requests: 7, errors: 1, p50_ms: 1200, p95_ms: 1500, avg_queue_wait_ms: 900 }];
 
-/** Go to a page from the top navigation, opening its drop-down first if it has one. */
+/** Go to a page from the side navigation. */
 export async function openPage(user: { click: (el: Element) => Promise<void> }, name: string): Promise<void> {
   const nav = await screen.findByRole("navigation", { name: "Sections" });
-  const link = within(nav).queryByRole("link", { name });
-  if (link) {
-    await user.click(link);
-    return;
-  }
-  for (const button of within(nav).queryAllByRole("button")) {
-    await user.click(button);
-    const inMenu = within(nav).queryByRole("link", { name });
-    if (inMenu) {
-      await user.click(inMenu);
-      return;
-    }
-  }
-  throw new Error(`no navigation item called ${name}`);
+  await user.click(within(nav).getByRole("link", { name }));
 }

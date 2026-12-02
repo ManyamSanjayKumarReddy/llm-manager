@@ -1,0 +1,4 @@
+# Only the front page is meant to be listed; the app marks every other screen "noindex".
+User-agent: *
+Disallow: /api/
+Disallow: /v1/

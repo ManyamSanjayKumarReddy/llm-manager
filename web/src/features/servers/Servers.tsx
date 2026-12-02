@@ -3,7 +3,6 @@ import { useCallback, useState, type SubmitEvent } from "react";
 import { api } from "../../api/client";
 import type { Server, StatusData } from "../../api/types";
 import { Modal } from "../../components/Modal";
-import { Reveal } from "../../components/Reveal";
 import { Field, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
 import { ago } from "../../lib/format";
@@ -52,14 +51,14 @@ export function Servers() {
       <PageHead eyebrow="Fleet" title="Servers">
         The GPU machines you run models on. Add each one here, connect its agent, then choose it when you add a model. Models only compete for a GPU when they are on the same server.
       </PageHead>
-      <Reveal><NewServerForm onCreate={(s) => act(() => api.addServer(s), `Server “${s.name}” added.`)} /></Reveal>
+      <div><NewServerForm onCreate={(s) => act(() => api.addServer(s), `Server “${s.name}” added.`)} /></div>
 
       <div className="section-title"><h2>Your servers</h2><span className="count">{items.length} total</span></div>
       {servers.error ? <div className="alert error" role="alert">{servers.error}</div> : null}
       {!servers.loading && items.length === 0 ? <p className="no-match">No servers yet. Add the first one above.</p> : null}
       <div className="server-list">
-        {items.map((server, i) => (
-          <Reveal key={server.name} delay={i * 60}>
+        {items.map((server) => (
+          <div key={server.name}>
             <ServerCard
               server={server}
               status={status.data}
@@ -69,10 +68,10 @@ export function Servers() {
               onEdit={() => { setEditFor(server.name); }}
               onVerify={() => { setVerifyFor(server.name); }}
             />
-          </Reveal>
+          </div>
         ))}
       </div>
-      <Reveal><Requirements /></Reveal>
+      <div><Requirements /></div>
       {items.length > 0 ? <p className="hint dim">Add models on the <Link to="/models">Models</Link> page. An agent lets you start, stop and create containers on a server from here.</p> : null}
 
       <Modal open={agentServer !== undefined} onClose={() => { setAgentFor(undefined); }} label="Agent settings">

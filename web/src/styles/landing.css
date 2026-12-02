@@ -4,8 +4,8 @@
 a.btn { text-decoration: none; }
 .code-card { padding: 0; overflow: hidden; }
 .code-tabs { display: flex; align-items: center; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--hair); }
-.code-tabs [role="tab"] { background: none; border: 0; cursor: pointer; padding: 6px 14px; border-radius: 999px; color: var(--dim); font: 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; }
-.code-tabs [role="tab"][aria-selected="true"] { background: var(--bone); color: var(--ink); }
+.code-tabs [role="tab"] { background: none; border: 0; cursor: pointer; padding: 6px 12px; border-radius: var(--radius-sm); color: var(--dim); font-size: 13px; font-weight: 500; }
+.code-tabs [role="tab"][aria-selected="true"] { background: rgba(255, 255, 255, 0.11); color: var(--bone); }
 .copy-code { margin-left: auto; }
 .code-card .command { border: 0; border-radius: 0; background: transparent; min-height: 0; padding: 20px; }
 .back-link { color: var(--dim); text-decoration: none; font-size: 14px; display: inline-flex; gap: 8px; align-items: center; }

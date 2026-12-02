@@ -1,7 +1,4 @@
 import "@fontsource-variable/inter";
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource/space-mono/400.css";
-import "@fontsource/space-mono/700.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -16,7 +13,6 @@ import "./styles/containers.css";
 import "./styles/fleet.css";
 import "./styles/usage.css";
 import "./styles/connect.css";
-import "./styles/gradients.css";
 import "./styles/panels.css";
 import "./styles/responsive.css";
 

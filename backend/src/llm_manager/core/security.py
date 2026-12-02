@@ -1,6 +1,7 @@
 """Password hashing, token handling and rate limiting."""
 
 import hashlib
+import math
 import re
 import secrets
 import time
@@ -65,6 +66,32 @@ def new_token(prefix: str = "") -> str:
 def digest(token: str) -> str:
     """Hex SHA-256 of a token. Right for high-entropy random tokens, not for passwords."""
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+class FailureLock:
+    """Lockout for names that have no account, so they behave exactly like names that do.
+
+    Kept in memory: after ``attempts`` failures a name is locked for ``lock_s`` seconds.
+    """
+
+    def __init__(self, attempts: int, lock_s: float) -> None:
+        self.attempts = attempts
+        self.lock_s = lock_s
+        self._names: dict[str, tuple[int, float]] = {}  # name -> (failures, locked until)
+
+    def remaining(self, name: str) -> int:
+        """Whole seconds this name stays locked; 0 if it is not."""
+        left = self._names.get(name, (0, 0.0))[1] - time.monotonic()
+        return math.ceil(left) if left > 0 else 0
+
+    def fail(self, name: str) -> int:
+        """Count a failure. Returns the seconds locked if this one locked the name, else 0."""
+        failures = self._names.pop(name, (0, 0.0))[0] + 1
+        locked = failures >= self.attempts
+        self._names[name] = (0, time.monotonic() + self.lock_s) if locked else (failures, 0.0)
+        if len(self._names) > _MAX_TRACKED_KEYS:
+            del self._names[next(iter(self._names))]  # forget the one not tried for longest
+        return math.ceil(self.lock_s) if locked else 0
 
 
 class SlidingWindowLimiter:

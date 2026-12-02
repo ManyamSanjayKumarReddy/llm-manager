@@ -5,9 +5,7 @@ import type { ManagedModel } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
 import { Pagination } from "../../components/Pagination";
-import { Reveal } from "../../components/Reveal";
 import { SearchBox } from "../../components/SearchBox";
-import { Deco } from "../../components/Stickers";
 import { Empty, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
 import { usePagedList } from "../../hooks/usePagedList";
@@ -37,7 +35,7 @@ export function Models() {
         The vLLM containers Wakeful manages. Open a model to change its priority or key, put it to sleep, or remove it.
       </PageHead>
 
-      <Reveal>
+      <div>
         <section className="surface stack">
           {list.error ? <div className="alert error" role="alert">{list.error}</div> : null}
 
@@ -46,7 +44,7 @@ export function Models() {
             <div className="skeleton" aria-hidden="true" />
           ) : noModelsAtAll ? (
             // Nothing registered yet: one clear call to action, no empty search bar beside it.
-            <Empty sticker={<Deco name="rocket" size={110} />} title="No models yet" action={addButton}>
+            <Empty icon="cube" title="No models yet" action={addButton}>
               Register a container you already run, or build the command to start a new one.
             </Empty>
           ) : (
@@ -73,7 +71,7 @@ export function Models() {
           )}
           <Pagination page={list.page} pages={list.pages} total={list.total} pageSize={list.pageSize} noun="models" onPage={list.setPage} onPageSize={list.setPageSize} />
         </section>
-      </Reveal>
+      </div>
 
       <Modal open={adding} onClose={() => { setAdding(false); }} label="Add a model" size="lg">
         <AddModelDialog

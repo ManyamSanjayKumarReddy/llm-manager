@@ -2,9 +2,7 @@ import { useState } from "react";
 
 import { api } from "../../api/client";
 import { Pagination } from "../../components/Pagination";
-import { Reveal } from "../../components/Reveal";
 import { SearchBox } from "../../components/SearchBox";
-import { Deco } from "../../components/Stickers";
 import { Alert, Empty, PageHead } from "../../components/ui";
 import { usePagedList } from "../../hooks/usePagedList";
 import { dateTime } from "../../lib/format";
@@ -18,7 +16,7 @@ export function Audit() {
         Who signed in, who changed what, and from where. Newest first.
       </PageHead>
       {audit.error ? <Alert notice={{ kind: "error", text: audit.error }} /> : null}
-      <Reveal>
+      <div>
         <section className="surface stack">
           <div className="toolbar">
             <SearchBox label="Search the audit trail" placeholder="Search who, action or target" value={search} onChange={setSearch} />
@@ -27,7 +25,7 @@ export function Audit() {
             search ? (
               <p className="no-match">Nothing matches “{search}”.</p>
             ) : (
-              <Empty sticker={<Deco name="eye" size={110} />} title="Nothing recorded yet">Sign-ins and changes will appear here.</Empty>
+              <Empty icon="list" title="Nothing recorded yet">Sign-ins and changes will appear here.</Empty>
             )
           ) : (
             <div className={`table-wrap ${audit.fetching ? "fetching" : ""}`}>
@@ -50,7 +48,7 @@ export function Audit() {
           )}
           <Pagination page={audit.page} pages={audit.pages} total={audit.total} pageSize={audit.pageSize} noun="entries" onPage={audit.setPage} onPageSize={audit.setPageSize} />
         </section>
-      </Reveal>
+      </div>
     </div>
   );
 }

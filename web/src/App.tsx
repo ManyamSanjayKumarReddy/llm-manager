@@ -1,21 +1,20 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { BRAND } from "./brand";
 import { Logo } from "./components/Logo";
-import { NavMenu } from "./components/NavMenu";
+import { Icon } from "./components/Icon";
 import { AuthProvider } from "./features/auth/AuthProvider";
 import { useAuth, useUser } from "./features/auth/context";
 import { LoginPage } from "./features/auth/LoginPage";
 import { Landing } from "./features/landing/Landing";
 import { NotFound } from "./features/NotFound";
 import { ToastProvider } from "./features/toast/ToastProvider";
-import { useSmoothScroll } from "./hooks/useSmoothScroll";
+import { useRobots } from "./hooks/useRobots";
 import { findPage, PAGES, safeNext, type DashboardPage } from "./pages";
 import { Link } from "./router/Link";
 import { navigate, useLocation } from "./router/router";
 
 export function App() {
-  useSmoothScroll();
   return (
     <AuthProvider>
       <ToastProvider>
@@ -32,6 +31,7 @@ function Root() {
   const signedIn = state.status === "authenticated";
   const role = state.status === "authenticated" ? state.user.role : undefined;
   const page = findPage(path);
+  useRobots(path === "/");
 
   let redirect: string | undefined;
   if (state.status === "anonymous" && page) redirect = `/signin?next=${encodeURIComponent(path)}`;
@@ -49,30 +49,39 @@ function Root() {
   return <NotFound signedIn={signedIn} />;
 }
 
-/** The navigation: pages sharing a group become one drop-down; a group left with a single page is a plain link. */
-function navEntries(tabs: DashboardPage[]): { label: string; pages: DashboardPage[] }[] {
-  const entries: { label: string; pages: DashboardPage[] }[] = [];
+/** The side navigation: pages without a group stand alone, the others sit under their group's heading. */
+function navSections(tabs: DashboardPage[]): { group: string | undefined; pages: DashboardPage[] }[] {
+  const sections: { group: string | undefined; pages: DashboardPage[] }[] = [];
   for (const tab of tabs) {
-    const group = tab.group ? entries.find((e) => e.label === tab.group) : undefined;
-    if (group) group.pages.push(tab);
-    else entries.push({ label: tab.group ?? tab.title, pages: [tab] });
+    const last = tab.group ? sections.find((s) => s.group === tab.group) : undefined;
+    if (last) last.pages.push(tab);
+    else sections.push({ group: tab.group, pages: [tab] });
   }
-  return entries;
+  return sections;
 }
 
 function Shell({ page }: { page: DashboardPage }) {
   const me = useUser();
   const { signOut } = useAuth();
+  const [open, setOpen] = useState(false); // the navigation drawer, on narrow screens
   // Admin-only tabs are enforced by the API too; hiding them here is just tidiness.
   const tabs = PAGES.filter((p) => p.nav && (!p.admin || me.role === "admin"));
   const highlighted = page.parent ?? page.path;
-  const entries = navEntries(tabs);
 
   useEffect(() => {
     document.title = `${page.title} · ${BRAND.name}`;
   }, [page.title]);
 
-  // The pinned page title sits directly under the navigation, which is taller on phones.
+  useEffect(() => {
+    if (!open) return undefined;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("keydown", escape); };
+  }, [open]);
+
+  // The pinned page title sits directly under the top bar.
   useEffect(() => {
     const bar = document.querySelector<HTMLElement>(".shell-bar");
     if (!bar) return undefined;
@@ -84,20 +93,21 @@ function Shell({ page }: { page: DashboardPage }) {
   }, []);
 
   return (
-    <>
-      <header className="shell-bar">
-        <Logo to="/" />
-        <nav className="shell-nav" aria-label="Sections">
-          {entries.map(({ label, pages }) => {
-            const only = pages.length === 1 ? pages[0] : undefined;
-            return only ? (
-              <Link key={only.path} to={only.path} className="nav-item" aria-current={only.path === highlighted ? "page" : undefined}>
-                {only.title}
-              </Link>
-            ) : (
-              <NavMenu key={label} label={label} pages={pages} current={highlighted} />
-            );
-          })}
+    <div className="shell">
+      <aside className={`sidebar ${open ? "open" : ""}`} id="sidebar">
+        <div className="side-brand"><Logo to="/" /></div>
+        <nav className="side-nav" aria-label="Sections">
+          {navSections(tabs).map(({ group, pages }) => (
+            <div className="side-group" key={group ?? pages[0]?.path} role={group ? "group" : undefined} aria-label={group}>
+              {group ? <p className="side-heading" aria-hidden="true">{group}</p> : null}
+              {pages.map((p) => (
+                <Link key={p.path} to={p.path} className="nav-item" aria-current={p.path === highlighted ? "page" : undefined} onClick={() => { setOpen(false); }}>
+                  <Icon name={p.icon} size={17} />
+                  {p.title}
+                </Link>
+              ))}
+            </div>
+          ))}
         </nav>
         <div className="who">
           <span className="avatar" aria-hidden="true">{me.username.slice(0, 1)}</span>
@@ -107,10 +117,23 @@ function Shell({ page }: { page: DashboardPage }) {
           </span>
           <button className="btn small" type="button" onClick={() => void signOut()}>Sign out</button>
         </div>
-      </header>
-      {/* key: switching screens starts the new one fresh and stops the old one's polling */}
-      <div key={page.path}>{page.view}</div>
-      <footer className="footer">{BRAND.name} · models on demand</footer>
-    </>
+      </aside>
+      {open ? <button type="button" className="side-shade" aria-label="Close navigation" onClick={() => { setOpen(false); }} /> : null}
+
+      <div className="shell-main">
+        <header className="shell-bar">
+          <button type="button" className="side-toggle" aria-label="Navigation" aria-expanded={open} aria-controls="sidebar" onClick={() => { setOpen((o) => !o); }}>
+            <Icon name={open ? "x" : "menu"} />
+          </button>
+          <p className="crumbs">
+            {page.group ? <><span>{page.group}</span><Icon name="chevron-right" size={14} /></> : null}
+            <strong>{page.title}</strong>
+          </p>
+        </header>
+        {/* key: switching screens starts the new one fresh and stops the old one's polling */}
+        <main key={page.path}>{page.view}</main>
+        <footer className="footer">© {new Date().getFullYear()} {BRAND.name}</footer>
+      </div>
+    </div>
   );
 }

@@ -23,7 +23,7 @@
   table.cards tr { display: grid; gap: 10px; padding: 14px; margin-bottom: 10px; border: 1px solid var(--hair); border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.02); }
   table.cards tr:hover { background: rgba(255, 255, 255, 0.03); }
   table.cards td { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0; border: 0; white-space: normal; text-align: right; }
-  table.cards td::before { content: attr(data-label); flex: none; font: 11px var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); text-align: left; }
+  table.cards td::before { content: attr(data-label); flex: none; font: 12px var(--font-sans); color: var(--faint); text-align: left; }
   table.cards td[data-label=""] { justify-content: flex-end; }
   table.cards td[data-label=""]::before { content: none; }
   table.cards td.primary { display: block; text-align: left; }
@@ -53,7 +53,7 @@ dialog.modal-lg > form { display: flex; flex-direction: column; flex: 1 1 auto; 
     radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.55), transparent) center top / 100% 14px no-repeat scroll,
     radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.55), transparent) center bottom / 100% 14px no-repeat scroll; }
 .modal-body::-webkit-scrollbar { width: 10px; }
-.modal-body::-webkit-scrollbar-thumb { background: var(--hair-strong); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+.modal-body::-webkit-scrollbar-thumb { background: var(--hair-strong); border-radius: var(--radius-sm); border: 3px solid transparent; background-clip: content-box; }
 .modal-body::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); background-clip: content-box; }
 .modal-body > * { min-width: 0; }
 .modal-foot { flex: none; display: flex; align-items: center; gap: 10px; justify-content: flex-end; flex-wrap: wrap; padding: 16px 24px; border-top: 1px solid var(--hair); background: rgba(255, 255, 255, 0.02); }
@@ -78,8 +78,8 @@ dialog.modal-lg > form { display: flex; flex-direction: column; flex: 1 1 auto; 
 .group.grow .command-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .group.grow .command-panel .command { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--hair-strong) transparent; }
 
-/* ---- one header geometry everywhere, so the logo never moves between the landing page, sign-in and dashboard ---- */
-.shell-bar, .login-top { padding-inline: var(--bar-pad); min-height: var(--bar-h); }
+/* ---- the logo stays in one place between the public front page and sign-in ---- */
+.login-top { padding-inline: var(--bar-pad); min-height: var(--bar-h); }
 .login-top { padding-block: 0; align-items: center; display: flex; height: var(--bar-h); }
 
 /* inside the command box: a soft edge at the top or bottom shows there are more lines to scroll to */
@@ -88,8 +88,8 @@ dialog.modal-lg > form { display: flex; flex-direction: column; flex: 1 1 auto; 
   background-image:
     linear-gradient(var(--ink) 30%, transparent),
     linear-gradient(transparent, var(--ink) 70%),
-    radial-gradient(farthest-side at 50% 0, rgba(70, 183, 255, 0.28), transparent),
-    radial-gradient(farthest-side at 50% 100%, rgba(70, 183, 255, 0.28), transparent);
+    radial-gradient(farthest-side at 50% 0, rgba(92, 196, 255, 0.28), transparent),
+    radial-gradient(farthest-side at 50% 100%, rgba(92, 196, 255, 0.28), transparent);
   background-position: center top, center bottom, center top, center bottom;
   background-size: 100% 32px, 100% 32px, 100% 14px, 100% 14px;
   background-repeat: no-repeat;

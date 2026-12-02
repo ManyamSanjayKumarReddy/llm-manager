@@ -117,7 +117,8 @@ CLI (from `backend/`): `uv run llm-manager list-users | reset-password | unlock-
 - **Your GPU servers open no port to Wakeful.** The agent on each server connects *out* to Wakeful over an encrypted WebSocket
   (`wss://`), and Wakeful's calls travel back down that connection. Run Wakeful yourself and prompts and answers stay inside
   your network; Wakeful never stores them. (If someone else hosts the Wakeful you use, your prompts pass through their router.)
-- No default account. argon2id passwords (12+ characters), lockout after 5 wrong attempts, per-IP sign-in limit.
+- No default account. argon2id passwords (12+ characters), lockout after 5 wrong attempts, per-IP sign-in limit. The sign-in
+  page says at what time it can be tried again; usernames that do not exist behave the same way.
 - Sessions: random token (SHA-256 stored), `__Host-` cookie that is `HttpOnly`, `Secure`, `SameSite=Strict`; CSRF header and
   same-origin check on every change; strict Content-Security-Policy, HSTS, no framing.
 - API keys for programs: shown once, stored hashed, model allow-list, per-minute limit, revocable. Cookies don't work on `/v1`; keys don't work on `/api`.
@@ -166,7 +167,7 @@ Sleep mode with tensor parallelism 2 and Blackwell (RTX 5060 Ti) GPUs; Qwen3-VL-
 
 ## Notes
 
-Stickers come from [`stick-it-up`](https://www.npmjs.com/package/stick-it-up) (free for non-commercial use; check it suits you
-or remove `web/src/components/Stickers.tsx`). Fonts are self-hosted via `@fontsource`.
+Fonts are self-hosted via `@fontsource`. The front page may be listed by search engines; sign-in and the dashboard are
+marked `noindex`. To keep a private install out of search entirely, build the web app with `VITE_PRIVATE=true`.
 
 The code is proprietary: all rights reserved (see `LICENSE`).

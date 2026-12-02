@@ -3,7 +3,6 @@ import { useState, type SubmitEvent } from "react";
 import { api } from "../../api/client";
 import type { Role, User } from "../../api/types";
 import { Modal } from "../../components/Modal";
-import { Reveal } from "../../components/Reveal";
 import { Field, PageHead, Pill } from "../../components/ui";
 import { Pagination } from "../../components/Pagination";
 import { SearchBox } from "../../components/SearchBox";
@@ -49,8 +48,8 @@ export function Users() {
       <PageHead eyebrow="People" title="Users">
         Admins manage everything. Viewers can only look at models and history.
       </PageHead>
-      <Reveal><NewUserForm onCreate={(u) => act(() => api.createUser(u), `Account “${u.username}” created.`)} /></Reveal>
-      <Reveal>
+      <div><NewUserForm onCreate={(u) => act(() => api.createUser(u), `Account “${u.username}” created.`)} /></div>
+      <div>
         <section className="surface stack">
           <div className="section-title"><h2>Accounts</h2><span className="count">{users.total} {filtered ? "match" : "total"}</span></div>
           <div className="toolbar">
@@ -103,7 +102,7 @@ export function Users() {
           </div>
           <Pagination page={users.page} pages={users.pages} total={users.total} pageSize={users.pageSize} noun="accounts" onPage={users.setPage} onPageSize={users.setPageSize} />
         </section>
-      </Reveal>
+      </div>
 
       <Modal open={resetting !== undefined} onClose={() => { setResetting(undefined); setNewPassword(""); }} label="Reset password">
         <form onSubmit={(e) => void submitReset(e)}>

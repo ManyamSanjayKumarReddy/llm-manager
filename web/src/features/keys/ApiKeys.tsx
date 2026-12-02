@@ -4,8 +4,6 @@ import { api } from "../../api/client";
 import type { CreatedApiKey } from "../../api/types";
 import { Switch } from "../../components/Controls";
 import { Modal } from "../../components/Modal";
-import { Reveal } from "../../components/Reveal";
-import { Deco } from "../../components/Stickers";
 import { Empty, Field, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
 import { useHideRevoked } from "../../hooks/useHideRevoked";
@@ -46,14 +44,14 @@ export function ApiKeys() {
         Keys are how programs call your models. Each can be limited to certain models and a request rate.
       </PageHead>
       {created ? <NewToken created={created} onDone={() => { setCreated(undefined); }} /> : null}
-      <Reveal>
+      <div>
         <NewKeyForm
           modelNames={models.data ?? []}
           onCreated={(key) => { setCreated(key); void keys.reload(); }}
           onError={(text) => { toast.show("error", text); }}
         />
-      </Reveal>
-      <Reveal>
+      </div>
+      <div>
         <section className="surface stack">
           <div className="section-title"><h2>All keys</h2><span className="count">{keys.total} {filtered ? "match" : "total"}</span></div>
           <div className="toolbar">
@@ -63,7 +61,7 @@ export function ApiKeys() {
           {keys.total === 0 && !keys.loading && filtered ? (
             <p className="no-match">No keys match your search.</p>
           ) : keys.total === 0 && !keys.loading ? (
-            <Empty sticker={<Deco name="star" size={100} />} title="No API keys yet">Create one above to let a program call your models.</Empty>
+            <Empty icon="key" title="No API keys yet">Create one above to let a program call your models.</Empty>
           ) : (
             <div className={`table-wrap ${keys.fetching ? "fetching" : ""}`}>
               <table className="cards">
@@ -90,9 +88,9 @@ export function ApiKeys() {
           )}
           <Pagination page={keys.page} pages={keys.pages} total={keys.total} pageSize={keys.pageSize} noun="keys" onPage={keys.setPage} onPageSize={keys.setPageSize} />
         </section>
-      </Reveal>
+      </div>
 
-      <Reveal><AccessTokens /></Reveal>
+      <div><AccessTokens /></div>
 
       <Modal open={revoking !== undefined} onClose={() => { setRevoking(undefined); }} label="Revoke key">
         <form method="dialog" onSubmit={(e) => { e.preventDefault(); void revoke(); }}>
@@ -119,8 +117,7 @@ function NewToken({ created, onDone }: { created: CreatedApiKey; onDone: () => v
     }
   }
   return (
-    <section className="surface glow token-card">
-      <Deco name="rocket" size={120} />
+    <section className="surface token-card">
       <div>
         <h2>“{created.label}” is ready</h2>
         <p className="dim">Copy the key now. It is shown only once and cannot be recovered, only replaced.</p>

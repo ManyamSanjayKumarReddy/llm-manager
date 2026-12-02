@@ -1,7 +1,6 @@
 import { useState, type SubmitEvent } from "react";
 
 import { api } from "../../api/client";
-import { Reveal } from "../../components/Reveal";
 import { Alert, Field, PageHead, type Notice } from "../../components/ui";
 import { useUser } from "../auth/context";
 
@@ -34,7 +33,7 @@ export function Account() {
       <PageHead eyebrow="You" title="Account">
         Signed in as <strong>{me.username}</strong> ({me.role}).
       </PageHead>
-      <Reveal>
+      <div>
         <form className="surface stack narrow" onSubmit={(e) => void submit(e)}>
           <h2>Change password</h2>
           <p className="dim">At least 12 characters. Your other sessions are signed out.</p>
@@ -50,7 +49,7 @@ export function Account() {
           </Field>
           <div><button className="btn primary" type="submit">Change password</button></div>
         </form>
-      </Reveal>
+      </div>
     </div>
   );
 }

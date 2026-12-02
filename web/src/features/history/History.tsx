@@ -2,8 +2,6 @@ import { useState } from "react";
 
 import { api } from "../../api/client";
 import type { ModelStats } from "../../api/types";
-import { Reveal } from "../../components/Reveal";
-import { Deco } from "../../components/Stickers";
 import { Alert, Empty, PageHead } from "../../components/ui";
 import { Pagination } from "../../components/Pagination";
 import { useAsync } from "../../hooks/useAsync";
@@ -47,11 +45,11 @@ export function History() {
         <span className="count">last {windowLabel}</span>
       </div>
       {models.error ? <Alert notice={{ kind: "error", text: models.error }} /> : null}
-      <Reveal>
+      <div>
         <section className="surface stack">
           <div className="section-title"><h2>Per model</h2><span className="count">{models.total} with traffic</span></div>
           {!models.loading && models.total === 0 ? (
-            <Empty sticker={<Deco name="sparkles" size={110} />} title="No requests in this window">
+            <Empty icon="clock" title="No requests in this window">
               Requests appear here as soon as a program calls the API.
             </Empty>
           ) : (
@@ -70,7 +68,7 @@ export function History() {
           )}
           <Pagination page={models.page} pages={models.pages} total={models.total} pageSize={models.pageSize} noun="models" onPage={models.setPage} onPageSize={models.setPageSize} />
         </section>
-      </Reveal>
+      </div>
       <Events />
     </div>
   );
@@ -83,7 +81,7 @@ function Events() {
   const events = usePagedList((q) => api.events({ ...q, model, kind }), { model, kind }, { initialPageSize: 10, everyMs: 15_000 });
   const filtered = model !== "" || kind !== "";
   return (
-    <Reveal>
+    <div>
       <section className="surface stack">
         <div className="section-title"><h2>Wake &amp; sleep events</h2><span className="count">{events.total} {filtered ? "match" : "recorded"}</span></div>
         <div className="toolbar">
@@ -118,7 +116,7 @@ function Events() {
         )}
         <Pagination page={events.page} pages={events.pages} total={events.total} pageSize={events.pageSize} noun="events" onPage={events.setPage} onPageSize={events.setPageSize} />
       </section>
-    </Reveal>
+    </div>
   );
 }
 

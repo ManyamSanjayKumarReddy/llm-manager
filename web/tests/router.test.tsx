@@ -61,49 +61,42 @@ describe("moving around", () => {
     const nav = await screen.findByRole("navigation", { name: "Sections" });
     const expected = { Overview: "/overview", Servers: "/servers", Models: "/models", Usage: "/usage", History: "/history", "API keys": "/api-keys", Connect: "/connect", Users: "/users", Scheduling: "/scheduling", Audit: "/audit", Account: "/account" };
     for (const [label, href] of Object.entries(expected)) {
-      // pages inside a closed drop-down are hidden but still real links
-      expect(within(nav).getByRole("link", { name: label, hidden: true })).toHaveAttribute("href", href);
+      expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", href);
     }
     expect(document.querySelector('a[href^="#"]')).toBeNull(); // nothing inside the dashboard uses a hash
 
     const pushed = vi.spyOn(window.history, "pushState");
-    await user.click(within(nav).getByRole("button", { name: "Activity" }));
     await user.click(within(nav).getByRole("link", { name: "History" }));
     expect(await screen.findByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/history");
     expect(window.location.hash).toBe("");
     expect(pushed).toHaveBeenCalledTimes(1);
-    expect(within(nav).getByRole("link", { name: "History", hidden: true })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("button", { name: "Activity" })).toHaveAttribute("data-active", "true"); // the group shows where you are
-    expect(within(nav).queryByRole("link", { name: "History" })).not.toBeInTheDocument(); // the menu closed after choosing
+    expect(within(nav).getByRole("link", { name: "History" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(document.querySelector(".crumbs")).toHaveTextContent("ActivityHistory"); // the top bar says where you are
   });
 
-  it("groups the pages into drop-downs that open, switch and close", async () => {
+  it("lists the pages under their headings, in a drawer on narrow screens", async () => {
     visit("/overview");
     mockApi(routes);
     const user = userEvent.setup();
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Sections" });
-    const top = within(nav).getAllByRole("button").map((b) => b.textContent.trim());
-    expect(top).toEqual(["Fleet", "Activity", "Developers", "Admin"]);
-    expect(within(nav).queryByRole("link", { name: "Servers" })).not.toBeInTheDocument(); // closed
+    expect(within(nav).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Fleet", "Activity", "Developers", "Admin"]);
+    expect(within(within(nav).getByRole("group", { name: "Fleet" })).getAllByRole("link").map((l) => l.textContent)).toEqual(["Servers", "Models"]);
 
-    await user.click(within(nav).getByRole("button", { name: "Fleet" }));
-    expect(within(nav).getByRole("button", { name: "Fleet" })).toHaveAttribute("aria-expanded", "true");
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Overview", "Servers", "Models", "Account"]);
-
-    await user.click(within(nav).getByRole("button", { name: "Admin" })); // opening another one closes the first
-    expect(within(nav).getByRole("button", { name: "Fleet" })).toHaveAttribute("aria-expanded", "false");
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Overview", "Users", "Scheduling", "Audit", "Account"]);
-
+    const toggle = screen.getByRole("button", { name: "Navigation" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     await user.keyboard("{Escape}");
-    expect(within(nav).getByRole("button", { name: "Admin" })).toHaveAttribute("aria-expanded", "false");
-    expect(within(nav).getByRole("button", { name: "Admin" })).toHaveFocus();
-
-    await user.click(within(nav).getByRole("button", { name: "Developers" }));
-    await user.click(document.body); // clicking elsewhere closes it too
-    expect(within(nav).getByRole("button", { name: "Developers" })).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Close navigation" })); // the shade behind it
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    await user.click(within(nav).getByRole("link", { name: "Servers" })); // choosing closes it
+    expect(screen.getByRole("button", { name: "Navigation" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("the browser's back button returns to the previous screen", async () => {

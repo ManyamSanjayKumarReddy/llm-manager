@@ -1,33 +1,34 @@
-/* Palette and type are borrowed from the "ink + tide" look: near-black ground, bone text,
-   one cool accent. Everything else in the UI is built from these tokens. */
+/* The design system: one type family, flat surfaces, hairline borders, small radii and a single
+   accent. Everything in the app and on the public pages is built from these. */
 :root {
-  --ink: #07080a;
-  --ink-2: #0b0d10;
-  --panel: #101318;
-  --panel-2: #151922;
-  --bone: #f3f5f8;
-  --dim: #98a1ae;
-  --faint: #5b636e;
-  --hair: rgba(255, 255, 255, 0.08);
-  --hair-strong: rgba(255, 255, 255, 0.16);
+  --ink: #090b0f;
+  --ink-2: #0c0f14;
+  --panel: #10141a;
+  --panel-2: #141922;
+  --bone: #f2f4f8;
+  --dim: #9aa4b2;
+  --faint: #66707e;
+  --hair: rgba(255, 255, 255, 0.09);
+  --hair-strong: rgba(255, 255, 255, 0.17);
 
-  --tide: #46b7ff;
+  --tide: #5cc4ff;
   --deep: #2e7dff;
-  --foam: #8bf3e6;
-  --lime: #c0e03c;
-  --amber: #ffb84d;
-  --rose: #ff6b8b;
+  --foam: #7ee2c8;
+  --lime: #b6d65a;
+  --amber: #f5b755;
+  --rose: #ff7a90;
 
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Inter Variable", system-ui, sans-serif;
-  --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
 
-  --radius-sm: 10px;
-  --radius: 16px;
-  --radius-lg: 24px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 14px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --header-h: 64px;
-  --bar-h: 64px;                          /* height of every top bar */
-  --bar-pad: clamp(16px, 3vw, 40px);      /* side padding of every top bar: keeps the logo in one place */
+  --header-h: 56px;
+  --bar-h: 64px;                          /* height of the public pages' top bar */
+  --bar-pad: clamp(16px, 3vw, 40px);      /* side padding of those bars: keeps the logo in one place */
+  --side-w: 244px;
   color-scheme: dark;
 }

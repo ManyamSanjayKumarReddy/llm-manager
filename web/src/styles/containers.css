@@ -1,7 +1,7 @@
 /* controlling containers through a server's agent */
 .host-stats { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--hair); border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.02); }
 .host-meter { display: grid; grid-template-columns: 64px minmax(80px, 1fr) minmax(0, 2fr); gap: 12px; align-items: center; font-size: 13px; }
-.host-meter-label { font: 11px var(--font-mono); text-transform: uppercase; color: var(--dim); }
+.host-meter-label { font: 12px var(--font-sans); color: var(--dim); }
 .host-meter .bar { height: 8px; }
 .host-meter .bar > i.full { background: linear-gradient(90deg, var(--rose), var(--amber)); }
 .host-meter-text { font-variant-numeric: tabular-nums; }

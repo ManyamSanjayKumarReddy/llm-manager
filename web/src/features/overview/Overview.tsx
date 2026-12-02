@@ -3,8 +3,6 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import type { ModelStatus, Server, StatusData } from "../../api/types";
 import { CountUp } from "../../components/CountUp";
-import { Reveal } from "../../components/Reveal";
-import { Deco } from "../../components/Stickers";
 import { Alert, Empty, PageHead, Pill } from "../../components/ui";
 import { Modal } from "../../components/Modal";
 import { useAsync } from "../../hooks/useAsync";
@@ -105,7 +103,7 @@ function Content({ data }: { data: StatusData }) {
 
   return (
     <>
-      <Reveal>
+      <div>
         <div className="stats">
           <Stat label="Models awake" value={<><CountUp value={awake} />/{models.length}</>} />
           <Stat label="GPUs in use" value={<><CountUp value={gpusBusy} />/{gpuTotal}</>} />
@@ -113,10 +111,10 @@ function Content({ data }: { data: StatusData }) {
           <Stat label="Average wake" value={avgWake == null ? "–" : seconds(avgWake)} />
           {held > 0 ? <Stat label="Requests held" value={<CountUp value={held} />} /> : null}
         </div>
-      </Reveal>
+      </div>
 
       {attention.length > 0 ? (
-        <Reveal>
+        <div>
           <section className="surface stack" aria-label="Needs attention">
             <div className="section-title">
               <h2>Needs attention</h2>
@@ -134,7 +132,7 @@ function Content({ data }: { data: StatusData }) {
               ))}
             </div>
           </section>
-        </Reveal>
+        </div>
       ) : null}
 
       {isAdmin && servers.data && keys.data ? <GetStarted servers={servers.data} models={models.length} keys={keys.data.total} requests={requests} /> : null}
@@ -145,17 +143,17 @@ function Content({ data }: { data: StatusData }) {
       </div>
       {models.length === 0 ? (
         <Empty
-          sticker={<Deco name="thinking" size={120} />}
+          icon="cube"
           title="No models yet"
           action={<Link className="btn primary" to="/models"><Icon name="plus" /> Add a model</Link>}
         >
           Register the vLLM containers you run, and they appear here.
         </Empty>
       ) : (
-        groups.map((group, i) => (
-          <Reveal key={group.name} delay={i * 70}>
+        groups.map((group) => (
+          <div key={group.name}>
             <ServerGroup group={group} onLogs={isAdmin ? setLogsOf : undefined} />
-          </Reveal>
+          </div>
         ))
       )}
 
@@ -163,14 +161,14 @@ function Content({ data }: { data: StatusData }) {
         {logsOf ? <LogsDialog server={logsOf.server} name={logsOf.container} onClose={() => { setLogsOf(undefined); }} /> : null}
       </Modal>
 
-      <Reveal>
+      <div>
         <section className="surface stack">
           <div className="section-title">
             <h2>Recent events</h2>
             <span className="count">wakes, sleeps and failures</span>
           </div>
           {data.events.length === 0 ? (
-            <Empty sticker={<Deco name="nap" size={100} />} title="Nothing yet">
+            <Empty icon="activity" title="Nothing yet">
               Events appear when a model wakes, sleeps or fails.
             </Empty>
           ) : (
@@ -187,7 +185,7 @@ function Content({ data }: { data: StatusData }) {
             </ul>
           )}
         </section>
-      </Reveal>
+      </div>
     </>
   );
 }
@@ -236,7 +234,7 @@ function GetStarted({ servers, models, keys, requests }: { servers: Server[]; mo
   if (steps.every((s) => s.done)) return null;
   const left = steps.filter((s) => !s.done).length;
   return (
-    <Reveal>
+    <div>
       <section className="surface stack" aria-label="Get started">
         <div className="section-title">
           <h2>Get started</h2>
@@ -255,7 +253,7 @@ function GetStarted({ servers, models, keys, requests }: { servers: Server[]; mo
           ))}
         </div>
       </section>
-    </Reveal>
+    </div>
   );
 }
 
@@ -272,7 +270,7 @@ function ModelCard({ name, model, onLogs }: { name: string; model: ModelStatus; 
   const awake = model.state === "awake";
   const idle = awake && model.inflight === 0 ? model.sleeps_in_s : null;
   return (
-    <article className={`surface model ${awake ? "is-awake glow" : ""}`}>
+    <article className={`surface model ${awake ? "is-awake" : ""}`}>
       <div className="model-head">
         <div>
           <h3>{name}</h3>

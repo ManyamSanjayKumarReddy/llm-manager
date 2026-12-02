@@ -2,7 +2,6 @@ import { useState, type ReactNode, type SubmitEvent } from "react";
 
 import { api } from "../../api/client";
 import type { SchedulerSettings, SchedulerValues } from "../../api/types";
-import { Reveal } from "../../components/Reveal";
 import { Alert, Field, PageHead } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
 import { dateTime, seconds } from "../../lib/format";
@@ -165,7 +164,7 @@ function Editor({ settings, onSaved }: { settings: SchedulerSettings; onSaved: (
   );
 
   return (
-    <Reveal>
+    <div>
       <form className="stack" onSubmit={(e) => void submit(e)}>
         <div className="tabs" role="tablist" aria-label="Settings topics">
           {TABS.map((t) => (
@@ -268,7 +267,7 @@ function Editor({ settings, onSaved }: { settings: SchedulerSettings; onSaved: (
           <span className="foot-hint">{settings.updated_at ? `Last saved by ${settings.updated_by ?? "an admin"}, ${dateTime(settings.updated_at)}.` : "Never saved: the built-in values are in use."}</span>
         </div>
       </form>
-    </Reveal>
+    </div>
   );
 }
 

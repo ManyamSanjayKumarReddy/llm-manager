@@ -33,3 +33,9 @@
 .timeline .d.resumed, .timeline .d.auto_restart { background: var(--foam); }
 .timeline .d.restart_gave_up, .timeline .d.restart_failed, .timeline .d.alert_model_down, .timeline .d.alert_agent_offline, .timeline .d.alert_delivery_failed { background: var(--rose); }
 .timeline .d.alert_model_recovered, .timeline .d.alert_agent_recovered { background: var(--lime); }
+
+/* on a phone the action goes under the text instead of squeezing it */
+@media (max-width: 560px) {
+  .check-step { grid-template-columns: 28px minmax(0, 1fr); align-items: start; }
+  .check-step > :last-child { grid-column: 2; justify-self: start; }
+}

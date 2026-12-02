@@ -2,7 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 
-from llm_manager.db.models import Role, Session
+import pytest
+
+from llm_manager.core.security import FailureLock
+from llm_manager.db.models import Role, Session, User
 from tests.conftest import ADMIN_PASSWORD, StackFactory
 
 
@@ -35,17 +38,55 @@ async def test_wrong_password_and_unknown_user_look_identical(make_stack: StackF
     assert wrong.json() == unknown.json()
 
 
+async def test_a_lock_looks_the_same_for_every_kind_of_username(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(lockout_attempts=3)
+    await stack.create_user()
+    await stack.create_user("gone")
+    await User.filter(username="gone").update(is_active=False)
+    seen = {}
+    for name in ("admin", "gone", "nobody"):
+        client = stack.anonymous()
+        answers = [
+            await client.post("/api/auth/login", json={"username": name, "password": "x" * 14})
+            for _ in range(4)
+        ]
+        seen[name] = [(r.status_code, r.json()["detail"]) for r in answers]
+        assert 880 < int(answers[-1].headers["retry-after"]) <= 900
+    assert seen["admin"] == seen["gone"] == seen["nobody"]
+    assert [code for code, _ in seen["nobody"]] == [401, 401, 429, 429]
+
+
+def test_the_lock_for_unknown_names_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [1000.0]
+    monkeypatch.setattr("llm_manager.core.security.time.monotonic", lambda: now[0])
+    lock = FailureLock(attempts=2, lock_s=60)
+    assert [lock.fail("x"), lock.fail("x")] == [0, 60]
+    assert lock.remaining("x") == 60
+    assert lock.remaining("y") == 0
+    now[0] += 61
+    assert lock.remaining("x") == 0
+    assert lock.fail("x") == 0  # counting starts again
+
+
 async def test_account_locks_after_repeated_failures(make_stack: StackFactory) -> None:
     stack = await make_stack(lockout_attempts=3)
     await stack.create_user()
     client = stack.anonymous()
-    for _ in range(3):
+    tries = [
         await client.post("/api/auth/login", json={"username": "admin", "password": "x" * 14})
-    # Even the right password is refused while locked
+        for _ in range(3)
+    ]
+    assert [r.status_code for r in tries] == [401, 401, 429]  # the failure that locks says so
+    assert 890 < int(tries[-1].headers["retry-after"]) <= 900  # 15 minutes
+    # Even the right password is refused while locked, and says how long is left
     right = await client.post(
         "/api/auth/login", json={"username": "admin", "password": ADMIN_PASSWORD}
     )
-    assert right.status_code == 401
+    assert right.status_code == 429
+    assert right.json()["detail"] == "Too many failed sign-in attempts."
+    assert 0 < int(right.headers["retry-after"]) <= 900
     assert await stack.container.users.unlock("admin", actor="test")
     assert (await stack.login()).headers  # logs in again
 

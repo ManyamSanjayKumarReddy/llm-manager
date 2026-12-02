@@ -9,6 +9,7 @@ from llm_manager.core.errors import (
     InvalidInputError,
     NotFoundError,
     RateLimitedError,
+    SignInLockedError,
     UnavailableError,
     UnknownModelError,
 )
@@ -48,6 +49,16 @@ def register_exception_handlers(app: FastAPI) -> None:
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Too many requests.",
             "rate_limited",
+            exc.retry_after,
+        )
+
+    @app.exception_handler(SignInLockedError)
+    async def _locked(request: Request, exc: SignInLockedError) -> JSONResponse:
+        return _respond(
+            request,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many failed sign-in attempts.",
+            "sign_in_locked",
             exc.retry_after,
         )
 

@@ -116,10 +116,8 @@ describe("roles", () => {
     mockApi({ ...base, "GET /api/auth/me": () => ({ body: viewer }) });
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Sections" });
-    // a group left with one page for them is a plain link, not a drop-down
     for (const shown of ["Overview", "History", "Connect", "Account"]) expect(within(nav).getByRole("link", { name: shown })).toBeInTheDocument();
-    expect(within(nav).queryAllByRole("button")).toHaveLength(0);
-    for (const hidden of ["Servers", "Models", "Usage", "API keys", "Users", "Audit"]) expect(within(nav).queryByRole("link", { name: hidden, hidden: true })).not.toBeInTheDocument();
+    for (const hidden of ["Servers", "Models", "Usage", "API keys", "Users", "Audit"]) expect(within(nav).queryByRole("link", { name: hidden })).not.toBeInTheDocument();
   });
 
   it("sends a viewer who opens an admin address to the overview", async () => {

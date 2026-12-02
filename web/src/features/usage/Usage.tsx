@@ -3,8 +3,6 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import type { UsageKey, UsageModel, UsageTotals } from "../../api/types";
 import { Modal, ModalHeader } from "../../components/Modal";
-import { Reveal } from "../../components/Reveal";
-import { Deco } from "../../components/Stickers";
 import { Switch } from "../../components/Controls";
 import { Alert, Empty, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
@@ -53,33 +51,33 @@ export function Usage() {
         usage.error ? null : <div className="skeleton" aria-hidden="true" />
       ) : (
         <>
-          <Reveal>
+          <div>
             <div className="stats">
               <Stat label="Total tokens" value={compact(data.totals.total_tokens)} exactValue={data.totals.total_tokens} />
               <Stat label="Prompt tokens" value={compact(data.totals.prompt_tokens)} exactValue={data.totals.prompt_tokens} />
               <Stat label="Completion tokens" value={compact(data.totals.completion_tokens)} exactValue={data.totals.completion_tokens} />
               <Stat label={`Requests · ${used} key${used === 1 ? "" : "s"} used`} value={compact(data.totals.requests)} exactValue={data.totals.requests} note={errorRate > 0 ? `${errorRate.toFixed(1)}% failed` : undefined} />
             </div>
-          </Reveal>
+          </div>
 
           {nothingYet ? (
-            <Reveal>
+            <div>
               <section className="surface">
-                <Empty sticker={<Deco name="thinking" size={110} />} title="No requests in this period">
+                <Empty icon="chart" title="No requests in this period">
                   Usage appears here as programs call the API with a key. Tokens are counted from the moment this page was added; earlier requests show without tokens.
                 </Empty>
               </section>
-            </Reveal>
+            </div>
           ) : (
-            <Reveal>
+            <div>
               <section className="surface stack">
                 <div className="section-title"><h2>Tokens per day</h2><span className="count">{exact(data.totals.total_tokens)} in {days === 1 ? "today" : `${days} days`}</span></div>
                 <DailyChart daily={data.daily} label="Tokens per day" />
               </section>
-            </Reveal>
+            </div>
           )}
 
-          <Reveal>
+          <div>
             <section className="surface stack">
               <div className="section-title"><h2>By API key</h2><span className="count">{shownKeys.length} key{shownKeys.length === 1 ? "" : "s"}{hiddenCount > 0 ? ` · ${hiddenCount} revoked hidden` : ""}</span></div>
               <div className="toolbar"><Switch checked={hideRevoked} onChange={setHideRevoked} label="Hide revoked" /></div>
@@ -109,14 +107,14 @@ export function Usage() {
                 </div>
               )}
             </section>
-          </Reveal>
+          </div>
 
-          <Reveal>
+          <div>
             <section className="surface stack">
               <div className="section-title"><h2>By model</h2><span className="count">{data.models.length} used</span></div>
               {data.models.length === 0 ? <p className="no-match">No model was called in this period.</p> : <ModelTable models={data.models} />}
             </section>
-          </Reveal>
+          </div>
         </>
       )}
 

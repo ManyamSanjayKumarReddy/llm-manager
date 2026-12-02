@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { IconName } from "./components/Icon";
+
 import { Account } from "./features/account/Account";
 import { Connect } from "./features/connect/Connect";
 import { Audit } from "./features/audit/Audit";
@@ -16,11 +18,13 @@ import { Users } from "./features/users/Users";
 export interface DashboardPage {
   path: string;
   title: string;
+  /** Shown beside the title in the side navigation. */
+  icon: IconName;
   /** Only administrators may open it; the API enforces this too. */
   admin?: boolean;
   /** Shown in the navigation. */
   nav?: boolean;
-  /** Pages with the same group share one drop-down; a group with a single visible page is a plain link. */
+  /** Pages with the same group sit under one heading in the side navigation. */
   group?: string;
   /** For screens without a tab of their own: the tab to highlight. */
   parent?: string;
@@ -28,17 +32,17 @@ export interface DashboardPage {
 }
 
 export const PAGES: readonly DashboardPage[] = [
-  { path: "/overview", title: "Overview", nav: true, view: <Overview /> },
-  { path: "/servers", title: "Servers", admin: true, nav: true, group: "Fleet", view: <Servers /> },
-  { path: "/models", title: "Models", admin: true, nav: true, group: "Fleet", view: <Models /> },
-  { path: "/usage", title: "Usage", admin: true, nav: true, group: "Activity", view: <Usage /> },
-  { path: "/history", title: "History", nav: true, group: "Activity", view: <History /> },
-  { path: "/api-keys", title: "API keys", admin: true, nav: true, group: "Developers", view: <ApiKeys /> },
-  { path: "/connect", title: "Connect", nav: true, group: "Developers", view: <Connect /> },
-  { path: "/users", title: "Users", admin: true, nav: true, group: "Admin", view: <Users /> },
-  { path: "/scheduling", title: "Scheduling", admin: true, nav: true, group: "Admin", view: <Scheduling /> },
-  { path: "/audit", title: "Audit", admin: true, nav: true, group: "Admin", view: <Audit /> },
-  { path: "/account", title: "Account", nav: true, view: <Account /> },
+  { path: "/overview", title: "Overview", icon: "grid", nav: true, view: <Overview /> },
+  { path: "/servers", title: "Servers", icon: "server", admin: true, nav: true, group: "Fleet", view: <Servers /> },
+  { path: "/models", title: "Models", icon: "cube", admin: true, nav: true, group: "Fleet", view: <Models /> },
+  { path: "/usage", title: "Usage", icon: "chart", admin: true, nav: true, group: "Activity", view: <Usage /> },
+  { path: "/history", title: "History", icon: "clock", nav: true, group: "Activity", view: <History /> },
+  { path: "/api-keys", title: "API keys", icon: "key", admin: true, nav: true, group: "Developers", view: <ApiKeys /> },
+  { path: "/connect", title: "Connect", icon: "plug", nav: true, group: "Developers", view: <Connect /> },
+  { path: "/users", title: "Users", icon: "users", admin: true, nav: true, group: "Admin", view: <Users /> },
+  { path: "/scheduling", title: "Scheduling", icon: "sliders", admin: true, nav: true, group: "Admin", view: <Scheduling /> },
+  { path: "/audit", title: "Audit", icon: "list", admin: true, nav: true, group: "Admin", view: <Audit /> },
+  { path: "/account", title: "Account", icon: "user", nav: true, view: <Account /> },
 ];
 
 export function findPage(path: string): DashboardPage | undefined {

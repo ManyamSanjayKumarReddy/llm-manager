@@ -20,6 +20,13 @@ class RateLimitedError(DomainError):
         self.retry_after = retry_after
 
 
+class SignInLockedError(RateLimitedError):
+    """Sign-in for this username is paused after too many wrong passwords.
+
+    It is raised the same way for usernames that do not exist, so it reveals nothing about accounts.
+    """
+
+
 class InvalidInputError(DomainError):
     """The request is well-formed but not acceptable (weak password, duplicate name, ...)."""
 

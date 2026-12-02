@@ -3,12 +3,12 @@
 /* ---- overview: one block per server ---- */
 .server-group { display: grid; gap: 20px; padding: 22px; }
 .server-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 24px; }
-.server-head h2 { font-size: 24px; overflow-wrap: anywhere; }
-.server-meta { font: 12px var(--font-mono); color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 6px; }
+.server-head h2 { font-size: 17px; overflow-wrap: anywhere; }
+.server-meta { font-size: 13px; color: var(--dim); margin-top: 4px; }
 .gpu-strip { display: flex; flex-wrap: wrap; gap: 8px; }
 .gpu-cell { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; border: 1px dashed var(--hair-strong); font-size: 13px; color: var(--dim); }
-.gpu-cell b { font: 11px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 400; }
-.gpu-cell.used { border-style: solid; border-color: rgba(139, 243, 230, 0.4); background: rgba(139, 243, 230, 0.05); color: var(--bone); }
+.gpu-cell b { font: 12px var(--font-sans); font-weight: 400; }
+.gpu-cell.used { border-style: solid; border-color: rgba(126, 226, 200, 0.4); background: rgba(126, 226, 200, 0.05); color: var(--bone); }
 .gpu-cell.warm { border-style: solid; border-color: rgba(255, 184, 77, 0.4); background: rgba(255, 184, 77, 0.06); color: var(--bone); }
 .model-note { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
   color: var(--rose); background: rgba(255, 107, 139, 0.08); border: 1px solid rgba(255, 107, 139, 0.25); }
@@ -21,13 +21,13 @@
 .server-list { display: grid; gap: 16px; }
 .server-card { display: grid; gap: 18px; padding: 22px; }
 .server-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.server-card-head h3 { font-size: 22px; overflow-wrap: anywhere; }
+.server-card-head h3 { font-size: 17px; overflow-wrap: anywhere; }
 .server-card-head p { margin-top: 4px; font-size: 13px; }
 .server-card-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px 28px; align-items: start; }
 .server-section { display: grid; gap: 10px; align-content: start; min-width: 0; }
-.server-section > h4 { margin: 0; font: 11px var(--font-mono); color: var(--faint); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 400; }
+.server-section > h4 { margin: 0; font: 12px var(--font-sans); color: var(--faint); font-weight: 400; }
 .server-models { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.server-models li { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 999px; border: 1px solid var(--hair-strong); font-size: 13px; }
+.server-models li { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--hair-strong); font-size: 13px; }
 .server-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--hair); }
 .server-card-actions .right { margin-left: auto; }
 .server-card .host-stats { padding: 12px; }
@@ -47,7 +47,7 @@
 .container-card { display: grid; gap: 14px; padding: 16px; border-radius: var(--radius-sm); border: 1px solid var(--hair); background: rgba(255, 255, 255, 0.02); }
 .cc-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
 .cc-title { display: grid; gap: 4px; min-width: 0; }
-.cc-title strong { font: 600 17px var(--font-display); overflow-wrap: anywhere; }
+.cc-title strong { font: 600 17px var(--font-sans); overflow-wrap: anywhere; }
 .cc-title span { font-size: 12px; overflow-wrap: anywhere; }
 .cc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cc-model { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--hair); font-size: 13px; }
@@ -67,10 +67,11 @@
 
 /* Verify this server, and the list of what a server needs */
 .server-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.verify { display: grid; gap: 14px; }
+.verify { display: grid; gap: 14px; padding: 24px; }
 .verify-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .verify-row { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: start; padding: 12px 0; border-top: 1px solid var(--hair); }
 .verify-row:first-child { border-top: 0; }
+.verify-row .pill { justify-self: start; }
 .verify-row p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .verify-fix { color: var(--amber); }
 .verify-row.fail .verify-fix { color: var(--rose); }
@@ -80,5 +81,5 @@
 .requirements li p { margin: 2px 0 0; font-size: 13px; line-height: 1.5; }
 
 /* a freshly made access token */
-.new-access-token { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid rgba(139, 243, 230, 0.35); border-radius: var(--radius-sm); }
+.new-access-token { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid rgba(126, 226, 200, 0.35); border-radius: var(--radius-sm); }
 .new-access-token p { margin: 0; }

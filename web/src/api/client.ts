@@ -37,11 +37,14 @@ import type {
 
 export class ApiError extends Error {
   readonly status: number;
+  /** Seconds the server asked us to wait before trying again, if it said. */
+  readonly retryAfter: number | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -105,7 +108,8 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   }
   if (!response.ok) {
     if (response.status === 401 && path !== "/api/auth/login") onUnauthorized();
-    throw new ApiError(response.status, describe(data, response.status));
+    const wait = Number(response.headers.get("retry-after"));
+    throw new ApiError(response.status, describe(data, response.status), wait > 0 ? wait : undefined);
   }
   return data as T;
 }

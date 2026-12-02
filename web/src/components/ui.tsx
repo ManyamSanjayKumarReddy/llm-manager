@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { Icon, type IconName } from "./Icon";
+
 export type Tone = "ok" | "idle" | "warn" | "bad";
 
 const STATE_TONE: Record<string, Tone> = { awake: "ok", asleep: "idle", waking: "warn", sleeping: "warn", starting: "warn", failed: "bad", down: "bad" };
@@ -90,10 +92,10 @@ export function PageHead({ eyebrow, title, children }: { eyebrow: string; title:
   );
 }
 
-export function Empty({ sticker, title, children, action }: { sticker: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
+export function Empty({ icon = "inbox", title, children, action }: { icon?: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      {sticker}
+      <span className="empty-icon"><Icon name={icon} size={20} /></span>
       <strong>{title}</strong>
       {children ? <p className="dim">{children}</p> : null}
       {action ? <div className="empty-action">{action}</div> : null}
