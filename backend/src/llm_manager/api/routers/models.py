@@ -4,8 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, status
 
+from llm_manager.api.container import Container
 from llm_manager.api.deps import AdminDep, ContainerDep, client_ip
-from llm_manager.api.pagination import PageDep
+from llm_manager.api.pagination import PageDep, PageParams
 from llm_manager.db.models import ManagedModel
 from llm_manager.engine import Manager, State
 from llm_manager.schemas.models import (
@@ -47,6 +48,11 @@ async def list_models(
     paging: PageDep,
     q: Annotated[str | None, Query(max_length=100)] = None,
 ) -> Page[ModelOut]:
+    """One page of registered models with their live state."""
+    return await model_page(container, paging, q)
+
+
+async def model_page(container: Container, paging: PageParams, q: str | None) -> Page[ModelOut]:
     """One page of registered models with their live state."""
     rows, total = await container.models.page(q=q, offset=paging.offset, limit=paging.page_size)
     items = [_out(r, container.manager) for r in rows]

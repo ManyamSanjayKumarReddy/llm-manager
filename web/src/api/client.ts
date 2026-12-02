@@ -2,11 +2,13 @@
 // the CSRF token returned at sign-in is sent back on every change.
 
 import type {
+  AccessToken,
   ApiKey,
   AuditEntry,
   CommandPreview,
   Container,
   ContainerLogs,
+  CreatedAccessToken,
   CreatedApiKey,
   HostStats,
   ManagedModel,
@@ -197,4 +199,8 @@ export const api = {
   keys: (q: ListQuery & { q?: string; status?: string }) => request<Page<ApiKey>>("GET", `/api/keys${query(q)}`),
   createKey: (key: NewApiKey) => request<CreatedApiKey>("POST", "/api/keys", key),
   revokeKey: (keyId: string) => send("DELETE", `/api/keys/${id(keyId)}`),
+
+  accessTokens: () => request<AccessToken[]>("GET", "/api/access-tokens"),
+  createAccessToken: (label: string) => request<CreatedAccessToken>("POST", "/api/access-tokens", { label }),
+  revokeAccessToken: (tokenId: string) => send("DELETE", `/api/access-tokens/${id(tokenId)}`),
 };

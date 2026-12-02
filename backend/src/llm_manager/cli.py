@@ -17,6 +17,7 @@ from llm_manager.core.errors import DomainError
 from llm_manager.core.settings import get_settings
 from llm_manager.db.config import build_tortoise_config
 from llm_manager.db.models import Role, User
+from llm_manager.services.access_tokens import AccessTokenService
 from llm_manager.services.api_keys import ApiKeyService
 from llm_manager.services.audit import AuditService
 from llm_manager.services.sessions import SessionService
@@ -77,6 +78,13 @@ async def _create_api_key(args: argparse.Namespace) -> None:
     print(f"API key '{key.label}' (shown once, store it now):\n{token}")
 
 
+async def _create_access_token(args: argparse.Namespace) -> None:
+    row, token = await AccessTokenService(AuditService()).create(
+        args.label, created_by=None, actor=_ACTOR
+    )
+    print(f"read-only access token '{row.label}' (shown once, store it now):\n{token}")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="llm-manager", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -108,6 +116,11 @@ def _parser() -> argparse.ArgumentParser:
     key.add_argument("--label", required=True)
     key.add_argument("--models", nargs="*", help="restrict to these models (default: all)")
     key.add_argument("--rpm", type=int, help="requests per minute limit (default: unlimited)")
+
+    access = add(
+        "create-access-token", _create_access_token, "create a read-only token for the MCP server"
+    )
+    access.add_argument("--label", required=True)
     return parser
 
 

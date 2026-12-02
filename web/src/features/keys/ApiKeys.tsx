@@ -15,6 +15,7 @@ import { usePagedList } from "../../hooks/usePagedList";
 import { ago } from "../../lib/format";
 import { Link } from "../../router/Link";
 import { useToast } from "../toast/context";
+import { AccessTokens } from "./AccessTokens";
 
 export function ApiKeys() {
   const toast = useToast();
@@ -90,6 +91,8 @@ export function ApiKeys() {
           <Pagination page={keys.page} pages={keys.pages} total={keys.total} pageSize={keys.pageSize} noun="keys" onPage={keys.setPage} onPageSize={keys.setPageSize} />
         </section>
       </Reveal>
+
+      <Reveal><AccessTokens /></Reveal>
 
       <Modal open={revoking !== undefined} onClose={() => { setRevoking(undefined); }} label="Revoke key">
         <form method="dialog" onSubmit={(e) => { e.preventDefault(); void revoke(); }}>

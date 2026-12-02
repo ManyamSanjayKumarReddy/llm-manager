@@ -6,6 +6,7 @@ import httpx
 
 from llm_manager.core.settings import Settings
 from llm_manager.engine import Manager
+from llm_manager.services.access_tokens import AccessTokenService
 from llm_manager.services.api_keys import ApiKeyService
 from llm_manager.services.audit import AuditService
 from llm_manager.services.containers import ContainerService
@@ -38,6 +39,7 @@ class Container:
     models: ModelService
     containers: ContainerService
     verify: VerifyService
+    access_tokens: AccessTokenService
     api_keys: ApiKeyService
     stats: StatsService
     usage: UsageService
@@ -66,6 +68,7 @@ def build_container(
         models=models,
         containers=containers,
         verify=VerifyService(containers, audit, settings.vllm_image),
+        access_tokens=AccessTokenService(audit),
         api_keys=ApiKeyService(audit),
         stats=StatsService(),
         usage=UsageService(),

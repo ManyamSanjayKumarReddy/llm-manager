@@ -15,6 +15,7 @@ from llm_manager.api.deps import require_leader
 from llm_manager.api.errors import register_exception_handlers
 from llm_manager.api.middleware import OriginCheckMiddleware, SecurityHeadersMiddleware
 from llm_manager.api.routers import (
+    access_tokens,
     agent_connect,
     api_keys,
     auth,
@@ -23,6 +24,7 @@ from llm_manager.api.routers import (
     install,
     models,
     proxy,
+    readonly,
     requirements,
     scheduling,
     servers,
@@ -217,6 +219,8 @@ def create_app(
         status,
         usage,
         requirements,
+        access_tokens,
+        readonly,
         proxy,
     ):
         app.include_router(module.router, dependencies=[Depends(require_leader)])

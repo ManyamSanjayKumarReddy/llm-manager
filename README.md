@@ -15,6 +15,7 @@ browser ──(sign-in)───┘        └─ PostgreSQL (Docker)
 | `backend/` | FastAPI, Tortoise ORM, Pydantic, Aerich, uv |
 | `web/` | Dashboard and landing page: React + TypeScript + Vite (built to `web/dist`, served by the backend) |
 | `agent/` | Optional small service for a GPU server: lets the dashboard start, stop, create and remove its vLLM containers and show its GPU, RAM and disk (see `agent/README.md`) |
+| `mcp-server/` | Optional read-only MCP server, so an AI assistant can ask about models and servers (see its README) |
 | `scripts/` | `make-cert.sh` (self-signed certificate), `bootstrap.sh` (start model containers one at a time), `vllm-abort-sleep/` (build a vLLM 0.10.1 image whose `/sleep` aborts running requests, see Scheduling) |
 
 ## Scheduling
@@ -135,6 +136,13 @@ cd web && npm run dev        # hot reload; needs the backend on :8000 and ALLOWE
 
 Database changes: edit `backend/src/llm_manager/db/models.py`, run `uv run aerich migrate --name <what>`, commit the new file in `backend/migrations/models/`.
 Settings are listed in `.env.example`.
+
+## Ask an assistant (MCP)
+
+[`mcp-server/`](mcp-server/README.md) is a read-only MCP server: an AI assistant can ask which models are awake, whether a
+server is ready and what failed. It uses an **access token** (`wka_...`, made on the API keys page or with
+`llm-manager create-access-token`) that opens only `/api/read`: no model calls, no changes, no people, keys, audit trail or
+container logs.
 
 ## What a GPU server needs
 
