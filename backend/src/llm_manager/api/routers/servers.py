@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, status
 
 from llm_manager.api.deps import AdminDep, ContainerDep, client_ip
 from llm_manager.schemas.servers import ServerCreate, ServerOut, ServerUpdate, TunnelEnrolled
+from llm_manager.schemas.verify import VerifyOut
 
 router = APIRouter(prefix="/api/servers", tags=["servers"])
 
@@ -40,6 +41,14 @@ async def remove_server(
 ) -> None:
     """Delete a server that has no models."""
     await container.servers.remove(name, actor=admin.username, ip=client_ip(request, container))
+
+
+@router.post("/{name}/verify")
+async def verify_server(
+    name: str, request: Request, admin: AdminDep, container: ContainerDep
+) -> VerifyOut:
+    """Look at the server through its agent and say what would stop models from running on it."""
+    return await container.verify.run(name, actor=admin.username, ip=client_ip(request, container))
 
 
 @router.post("/{name}/tunnel", status_code=status.HTTP_201_CREATED)

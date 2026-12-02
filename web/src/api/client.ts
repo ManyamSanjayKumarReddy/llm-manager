@@ -19,6 +19,7 @@ import type {
   NewUser,
   Page,
   Preflight,
+  Requirement,
   RouterEvent,
   SchedulerSettings,
   SchedulerValues,
@@ -29,6 +30,7 @@ import type {
   Usage,
   KeyUsage,
   User,
+  VerifyResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -161,6 +163,8 @@ export const api = {
   enrollTunnel: (name: string) => request<TunnelEnrolled>("POST", `/api/servers/${id(name)}/tunnel`),
   revokeTunnel: (name: string) => request<Server>("DELETE", `/api/servers/${id(name)}/tunnel`),
 
+  verifyServer: (server: string) => request<VerifyResult>("POST", `/api/servers/${id(server)}/verify`),
+  requirements: () => request<Requirement[]>("GET", "/api/requirements"),
   hostStats: (server: string) => request<HostStats>("GET", `/api/servers/${id(server)}/host`),
   containers: (server: string, q: ListQuery) => request<Page<Container>>("GET", `/api/servers/${id(server)}/containers${query(q)}`),
   preflight: (server: string, check: { port: number; gpus: number[]; name?: string; memoryShare: number }) =>

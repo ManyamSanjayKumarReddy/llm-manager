@@ -64,3 +64,17 @@
 .flow-list li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; align-items: start; }
 .flow-list .tl-no { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--hair-strong); font-size: 13px; }
 .flow-list strong { display: block; margin-bottom: 2px; font-weight: 500; }
+
+/* Verify this server, and the list of what a server needs */
+.server-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.verify { display: grid; gap: 14px; }
+.verify-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.verify-row { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: start; padding: 12px 0; border-top: 1px solid var(--hair); }
+.verify-row:first-child { border-top: 0; }
+.verify-row p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.verify-fix { color: var(--amber); }
+.verify-row.fail .verify-fix { color: var(--rose); }
+.requirements { padding: 16px 20px; }
+.requirements summary { cursor: pointer; font-weight: 600; }
+.requirements ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.requirements li p { margin: 2px 0 0; font-size: 13px; line-height: 1.5; }

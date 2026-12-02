@@ -149,7 +149,8 @@ def _check_secret(label: str, value: SecretStr | None) -> str | None:
     return text
 
 
-def _check_image(image: str, settings: Settings) -> None:
+def check_image(image: str, settings: Settings) -> None:
+    """Refuse an image that is not ``repository:tag`` of an allowed repository."""
     match = _IMAGE.fullmatch(image)
     if match is None:
         raise SpecError("image: use repository:tag, for example vllm/vllm-openai:v0.10.1")
@@ -187,7 +188,7 @@ def _check_extra(extra: str) -> list[str]:
 
 def build_run(spec: ContainerSpec, settings: Settings) -> RunCommand:
     """Validate ``spec`` against this server's rules and build the ``docker run`` arguments."""
-    _check_image(spec.image, settings)
+    check_image(spec.image, settings)
     cache = _check_cache_dir(spec.cache_dir, settings)
     extra = _check_extra(spec.extra_args)
     gpus = sorted(set(spec.gpus))

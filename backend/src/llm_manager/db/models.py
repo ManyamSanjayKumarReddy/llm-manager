@@ -169,6 +169,8 @@ class Server(Model):
     # While set, every call to the server goes down that connection instead of to an address.
     tunnel_token_hash = fields.CharField(max_length=64, null=True, unique=True)
     tunnel_last_seen = fields.DatetimeField(null=True)
+    # When "Verify this server" last passed (no failures); None = never, or it failed since.
+    verified_at = fields.DatetimeField(null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
 
     class Meta:

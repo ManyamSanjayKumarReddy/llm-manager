@@ -48,6 +48,7 @@ class ServerService:
                     tunnel_connected=link.connected,
                     tunnel_last_seen=datetime.now(UTC) if link.connected else r.tunnel_last_seen,
                     tunnel_agent_version=link.agent_version,
+                    verified_at=r.verified_at,
                     models=placed.get(r.name, []),
                     created_at=r.created_at,
                 )

@@ -23,6 +23,7 @@ from llm_manager.api.routers import (
     install,
     models,
     proxy,
+    requirements,
     scheduling,
     servers,
     status,
@@ -206,7 +207,18 @@ def create_app(
     for module in (health, install, agent_connect, auth):
         app.include_router(module.router)
     # Everything that needs the scheduler answers 503 in a process that does not run it.
-    for module in (users, api_keys, servers, containers, models, scheduling, status, usage, proxy):
+    for module in (
+        users,
+        api_keys,
+        servers,
+        containers,
+        models,
+        scheduling,
+        status,
+        usage,
+        requirements,
+        proxy,
+    ):
         app.include_router(module.router, dependencies=[Depends(require_leader)])
     dist = settings.web_dist_path
     if dist is not None and (dist / "index.html").is_file():

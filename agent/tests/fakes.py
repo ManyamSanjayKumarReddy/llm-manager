@@ -1,7 +1,14 @@
 """An in-memory Docker and host reader, so the agent is tested without Docker or GPUs."""
 
 from wakeful_agent.errors import AgentError, NotFoundError
-from wakeful_agent.schemas import ContainerOut, GpuOut, HostOut, SeenContainer
+from wakeful_agent.schemas import (
+    ContainerOut,
+    DockerEngine,
+    GpuOut,
+    HostOut,
+    HostSystem,
+    SeenContainer,
+)
 from wakeful_agent.spec import (
     LABEL_COMMAND,
     LABEL_GPUS,
@@ -62,6 +69,9 @@ class FakeDocker:
 
     async def image_present(self, image: str) -> bool:
         return image in self.images
+
+    async def engine(self) -> DockerEngine:
+        return DockerEngine(version="27.3.1", runtimes=["runc", "nvidia"])
 
     async def pull(self, image: str) -> None:
         self.pulls.append(image)
@@ -139,6 +149,15 @@ class FakeHost:
 
     def listening_ports(self) -> list[int]:
         return [22, 8025]
+
+    async def system(self) -> HostSystem:
+        return HostSystem(
+            os_name="Ubuntu 24.04.1 LTS",
+            kernel="6.8.0-48-generic",
+            driver_version="570.133.20",
+            cuda_version="12.8",
+            hub_reachable=True,
+        )
 
     async def read(self) -> HostOut:
         return HostOut(

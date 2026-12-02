@@ -2,15 +2,21 @@
 
 import asyncio
 import os
+import platform
+import re
 import shutil
 from pathlib import Path
 
-from wakeful_agent.schemas import GpuOut, HostOut
+import httpx
+
+from wakeful_agent.schemas import GpuOut, HostOut, HostSystem
 from wakeful_agent.settings import Settings
 
 _MB = 1024 * 1024
 _GB = 1024**3
 _QUERY = "index,name,memory.used,memory.total,utilization.gpu,temperature.gpu"
+_HUB_URL = "https://huggingface.co"
+_HUB_TIMEOUT_S = 5.0
 
 
 def _int(text: str) -> int | None:
@@ -52,6 +58,30 @@ def parse_meminfo(text: str) -> dict[str, int]:
         if number.isdigit():
             values[name] = int(number) // 1024  # the file is in kB
     return values
+
+
+def parse_os_release(text: str) -> str | None:
+    """The ``PRETTY_NAME`` of ``/etc/os-release`` (e.g. "Ubuntu 24.04.1 LTS")."""
+    for line in text.splitlines():
+        if line.startswith("PRETTY_NAME="):
+            return line.partition("=")[2].strip().strip('"') or None
+    return None
+
+
+def _os_name() -> str | None:
+    try:
+        return parse_os_release(Path("/etc/os-release").read_text())
+    except OSError:
+        return None
+
+
+_CUDA = re.compile(r"CUDA Version:\s*(\d+\.\d+)")
+
+
+def parse_cuda_version(smi_output: str) -> str | None:
+    """The CUDA version in the header of a plain ``nvidia-smi`` run."""
+    match = _CUDA.search(smi_output)
+    return match.group(1) if match else None
 
 
 def parse_listening(text: str) -> set[int]:
@@ -113,6 +143,42 @@ class HostInfo:
             except OSError:
                 continue
         return sorted(ports)
+
+    async def _smi_text(self, *args: str) -> str:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                self._smi,
+                *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            out, _ = await asyncio.wait_for(proc.communicate(), self._timeout)
+        except (OSError, TimeoutError):
+            return ""
+        return out.decode(errors="replace") if proc.returncode == 0 else ""
+
+    @staticmethod
+    async def _hub_reachable() -> bool:
+        try:
+            async with httpx.AsyncClient(timeout=_HUB_TIMEOUT_S) as http:
+                await http.head(_HUB_URL, follow_redirects=True)
+        except httpx.HTTPError:
+            return False
+        return True  # any answer, even an error status, means the name resolves and it connects
+
+    async def system(self) -> HostSystem:
+        """The OS, kernel, NVIDIA driver and CUDA versions, and whether Hugging Face answers."""
+        os_name = await asyncio.to_thread(_os_name)
+        drivers = (
+            await self._smi_text("--query-gpu=driver_version", "--format=csv,noheader")
+        ).split()
+        return HostSystem(
+            os_name=os_name,
+            kernel=platform.release() or None,
+            driver_version=drivers[0] if drivers else None,
+            cuda_version=parse_cuda_version(await self._smi_text()),
+            hub_reachable=await self._hub_reachable(),
+        )
 
     async def read(self) -> HostOut:
         """The current figures."""

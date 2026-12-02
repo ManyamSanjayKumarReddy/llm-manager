@@ -32,6 +32,7 @@ async def test_health_needs_no_token(client: httpx.AsyncClient) -> None:
         ("GET", "/containers"),
         ("GET", "/host"),
         ("GET", "/preflight"),
+        ("GET", "/system"),
         ("POST", "/containers/preview"),
         ("POST", "/containers"),
         ("POST", "/containers/qwen/stop"),

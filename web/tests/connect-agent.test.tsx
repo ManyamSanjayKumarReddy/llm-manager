@@ -9,7 +9,7 @@ import { mockApi, status, visit } from "./helpers";
 const admin = { username: "root", role: "admin", csrf_token: "csrf-1" };
 const server = (name: string, extra: Record<string, unknown> = {}) => ({
   name, gpu_count: 2, gpu_type: null, agent_url: null, has_agent: false, tunnel: false, tunnel_connected: false,
-  tunnel_last_seen: null, tunnel_agent_version: null, models: [], created_at: "2026-01-01T00:00:00Z", ...extra,
+  tunnel_last_seen: null, tunnel_agent_version: null, verified_at: null, models: [], created_at: "2026-01-01T00:00:00Z", ...extra,
 });
 
 describe("An agent that connects out", () => {

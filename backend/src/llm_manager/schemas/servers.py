@@ -79,6 +79,7 @@ class ServerOut(ResponseSchema):
     tunnel_connected: bool = Field(description="that agent is connected right now")
     tunnel_last_seen: datetime | None = Field(description="when it was last connected")
     tunnel_agent_version: str | None
+    verified_at: datetime | None = Field(description="when Verify this server last passed")
     models: list[str]
     created_at: datetime
 

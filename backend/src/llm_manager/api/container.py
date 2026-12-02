@@ -19,6 +19,7 @@ from llm_manager.services.stats import StatsService
 from llm_manager.services.tunnel import Hub
 from llm_manager.services.usage import UsageService
 from llm_manager.services.users import UserService
+from llm_manager.services.verify import VerifyService
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Container:
     servers: ServerService
     models: ModelService
     containers: ContainerService
+    verify: VerifyService
     api_keys: ApiKeyService
     stats: StatsService
     usage: UsageService
@@ -49,6 +51,7 @@ def build_container(
     """Wire the services together."""
     audit = AuditService()
     models = ModelService(manager, audit, http)
+    containers = ContainerService(manager, models, audit, http)
     sessions = SessionService(settings)
     return Container(
         settings=settings,
@@ -61,7 +64,8 @@ def build_container(
         users=UserService(settings, audit, sessions),
         servers=ServerService(audit, hub),
         models=models,
-        containers=ContainerService(manager, models, audit, http),
+        containers=containers,
+        verify=VerifyService(containers, audit, settings.vllm_image),
         api_keys=ApiKeyService(audit),
         stats=StatsService(),
         usage=UsageService(),

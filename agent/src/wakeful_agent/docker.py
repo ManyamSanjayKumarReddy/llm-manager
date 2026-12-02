@@ -12,7 +12,7 @@ import re
 from typing import Any, Protocol
 
 from wakeful_agent.errors import AgentError, NotFoundError
-from wakeful_agent.schemas import ContainerOut, SeenContainer
+from wakeful_agent.schemas import ContainerOut, DockerEngine, SeenContainer
 from wakeful_agent.settings import Settings
 from wakeful_agent.spec import (
     LABEL_COMMAND,
@@ -47,6 +47,10 @@ class Docker(Protocol):
 
     async def image_present(self, image: str) -> bool:
         """Whether the image is already on this server."""
+        ...
+
+    async def engine(self) -> DockerEngine:
+        """Docker's version and the runtimes it has (read-only)."""
         ...
 
     async def pull(self, image: str) -> None:
@@ -127,6 +131,15 @@ def published_ports(text: str) -> list[int]:
         low, high = int(first), int(last or first)
         found.update(range(low, min(high, low + 1000) + 1))
     return sorted(found)
+
+
+def parse_runtimes(text: str) -> list[str]:
+    """Runtime names from ``docker info --format '{{json .Runtimes}}'`` ({"nvidia": {...}})."""
+    try:
+        data = json.loads(text or "{}")
+    except ValueError:
+        return []
+    return sorted(str(name) for name in data) if isinstance(data, dict) else []
 
 
 class CliDocker:
@@ -218,6 +231,14 @@ class CliDocker:
         """Whether ``docker image inspect`` finds it."""
         code, _, _ = await self._exec("image", "inspect", image)
         return code == 0
+
+    async def engine(self) -> DockerEngine:
+        """Docker's server version and runtimes, from ``docker version`` and ``docker info``."""
+        code, out, _ = await self._exec("version", "--format", "{{.Server.Version}}")
+        version = out.decode(errors="replace").strip() if code == 0 else ""
+        code, out, _ = await self._exec("info", "--format", "{{json .Runtimes}}")
+        runtimes = parse_runtimes(out.decode(errors="replace")) if code == 0 else []
+        return DockerEngine(version=version or None, runtimes=runtimes)
 
     async def pull(self, image: str) -> None:
         """``docker pull``; the image was checked against the allowlist before it got here."""

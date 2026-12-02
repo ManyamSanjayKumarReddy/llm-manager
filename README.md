@@ -113,6 +113,9 @@ CLI (from `backend/`): `uv run llm-manager list-users | reset-password | unlock-
 
 ## Security
 
+- **Your GPU servers open no port to Wakeful.** The agent on each server connects *out* to Wakeful over an encrypted WebSocket
+  (`wss://`), and Wakeful's calls travel back down that connection. Run Wakeful yourself and prompts and answers stay inside
+  your network; Wakeful never stores them. (If someone else hosts the Wakeful you use, your prompts pass through their router.)
 - No default account. argon2id passwords (12+ characters), lockout after 5 wrong attempts, per-IP sign-in limit.
 - Sessions: random token (SHA-256 stored), `__Host-` cookie that is `HttpOnly`, `Secure`, `SameSite=Strict`; CSRF header and
   same-origin check on every change; strict Content-Security-Policy, HSTS, no framing.
@@ -132,6 +135,21 @@ cd web && npm run dev        # hot reload; needs the backend on :8000 and ALLOWE
 
 Database changes: edit `backend/src/llm_manager/db/models.py`, run `uv run aerich migrate --name <what>`, commit the new file in `backend/migrations/models/`.
 Settings are listed in `.env.example`.
+
+## What a GPU server needs
+
+See [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): GPUs, NVIDIA driver 570 or newer, Docker with the NVIDIA runtime, enough RAM
+for sleeping models, free disk for the model cache, a way out to Hugging Face, and no inbound ports. On the Servers page,
+**Verify** checks a connected server against that list and says what to fix. The page and the checks read the same list in
+`backend/src/llm_manager/core/requirements.py`; a test fails if the document is out of date.
+
+## Not built yet
+
+- Single sign-on (people sign in with a password; there is no SAML or OIDC).
+- Exporting the audit trail (it can be read in the dashboard, not downloaded).
+- Plans, invoices and self-service sign-up (there is no billing).
+- Placing a model on a server automatically: you choose the server for each model.
+- Running two routers at once: one process is active and a second waits and takes over if it stops, but they do not share the load.
 
 ## Not verified on real hardware yet
 

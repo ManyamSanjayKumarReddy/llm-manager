@@ -24,6 +24,7 @@ Wakeful (opslocal) ──https + token──> Apache on the GPU server ──> a
 
 - Only containers carrying the label `wakeful.managed=true` are ever listed or changed. Every other
   container on the server is invisible to the agent, so a shared production box stays safe.
+- `GET /system` says what the machine runs (OS, kernel, Docker version and runtimes, NVIDIA driver and CUDA version, whether Hugging Face answers, and with `?image=` whether that vLLM image is already here) for the dashboard's "Verify this server".
 - `GET /preflight` lists the TCP ports already listening and every container on the server (name, image, published ports; nothing else), so the dashboard can warn about a taken port or name before a container is created. `POST /containers/preview` returns the exact `docker run` command a spec would produce (secrets shown as `********`) and starts nothing. A created container remembers its command in the label `wakeful.command`.
 - Wakeful sends a structured description, never a command line. The agent checks every field and
   builds the `docker run` arguments itself (no shell). Secrets (the container's API key, the

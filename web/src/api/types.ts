@@ -146,6 +146,8 @@ export interface Server {
   /** When it was last connected (null: never). */
   tunnel_last_seen: string | null;
   tunnel_agent_version: string | null;
+  /** When "Verify this server" last passed; null if never, or it failed since. */
+  verified_at: string | null;
   /** Names of the models placed on it. */
   models: string[];
   created_at: string;
@@ -156,6 +158,34 @@ export interface TunnelEnrolled {
   token: string;
   /** The agent connects to wss://<this site><connect_path>. */
   connect_path: string;
+}
+
+/** One thing "Verify this server" looked at. */
+export interface VerifyCheck {
+  id: string;
+  title: string;
+  level: "pass" | "warn" | "fail";
+  /** What was found. */
+  detail: string;
+  /** What to do about it (warnings and failures). */
+  fix: string | null;
+}
+
+export interface VerifyResult {
+  server: string;
+  checked_at: string;
+  /** Nothing failed (warnings do not count). */
+  ok: boolean;
+  failures: number;
+  warnings: number;
+  checks: VerifyCheck[];
+}
+
+/** One thing a GPU server needs. */
+export interface Requirement {
+  id: string;
+  title: string;
+  text: string;
 }
 
 /** A model the router manages, with its live state. */

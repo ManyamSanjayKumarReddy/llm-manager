@@ -18,12 +18,14 @@ from wakeful_agent.schemas import (
     ContainerOut,
     HealthOut,
     HostOut,
+    HostSystem,
     LogsOut,
     PreflightOut,
     PreviewOut,
+    SystemOut,
 )
 from wakeful_agent.settings import Settings
-from wakeful_agent.spec import ContainerSpec, build_run
+from wakeful_agent.spec import ContainerSpec, build_run, check_image
 from wakeful_agent.tunnel import Tunnel
 
 log = logging.getLogger(__name__)
@@ -40,6 +42,10 @@ class Host(Protocol):
 
     def listening_ports(self) -> list[int]:
         """TCP ports something on this server already listens on."""
+        ...
+
+    async def system(self) -> HostSystem:
+        """OS, kernel, driver and CUDA versions, and whether Hugging Face answers."""
         ...
 
 
@@ -96,6 +102,26 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
     @app.get("/host", dependencies=auth)
     async def read_host() -> HostOut:
         return await host.read()
+
+    @app.get("/system", dependencies=auth)
+    async def system(image: Annotated[str | None, Query(max_length=200)] = None) -> SystemOut:
+        """What "Verify this server" needs besides ``/host``. ``image``: is it here already?"""
+        facts = await host.system()
+        engine = await docker.engine()
+        present: bool | None = None
+        if image:
+            check_image(image, settings)  # a bad name is refused, not handed to docker
+            present = await docker.image_present(image)
+        return SystemOut(
+            os_name=facts.os_name,
+            kernel=facts.kernel,
+            docker_version=engine.version,
+            docker_runtimes=engine.runtimes,
+            driver_version=facts.driver_version,
+            cuda_version=facts.cuda_version,
+            image_present=present,
+            hub_reachable=facts.hub_reachable,
+        )
 
     @app.get("/preflight", dependencies=auth)
     async def preflight() -> PreflightOut:

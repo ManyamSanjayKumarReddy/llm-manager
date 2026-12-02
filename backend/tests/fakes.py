@@ -294,6 +294,39 @@ class FakeAgent:
         self.listening: list[int] = []  # ports used by programs that are not containers
         self.previewed: dict[str, Any] | None = None  # the last spec sent to /containers/preview
         self.calls: list[tuple[str, str]] = []
+        # What "Verify this server" sees; tests change these to break something.
+        self.host_facts: dict[str, Any] = {
+            "gpus": [
+                {
+                    "index": 0,
+                    "name": "Fake GPU",
+                    "memory_used_mb": 1000,
+                    "memory_total_mb": 16000,
+                    "utilization_pct": 4,
+                    "temperature_c": 40,
+                }
+            ],
+            "gpu_error": None,
+            "ram_total_mb": 64000,
+            "ram_available_mb": 20000,
+            "swap_total_mb": 26000,
+            "swap_used_mb": 11000,
+            "disk_total_gb": 900.0,
+            "disk_free_gb": 400.0,
+            "disk_path": "/root/.cache",
+            "cpu_count": 16,
+            "load_1m": 0.5,
+        }
+        self.system_facts: dict[str, Any] | None = {  # None: an agent from before /system
+            "os_name": "Ubuntu 24.04.1 LTS",
+            "kernel": "6.8.0-48-generic",
+            "docker_version": "27.3.1",
+            "docker_runtimes": ["runc", "nvidia"],
+            "driver_version": "570.133.20",
+            "cuda_version": "12.8",
+            "image_present": True,
+            "hub_reachable": True,
+        }
         self.app = self._build()
 
     def seed(self, name: str, port: int, gpus: list[int]) -> None:
@@ -360,27 +393,16 @@ class FakeAgent:
 
         @app.get("/host")
         async def host() -> dict[str, Any]:
+            return self.host_facts
+
+        @app.get("/system")
+        async def system(request: Request) -> dict[str, Any]:
+            if self.system_facts is None:
+                raise HTTPException(404, "Not Found")
+            asked = request.query_params.get("image")
             return {
-                "gpus": [
-                    {
-                        "index": 0,
-                        "name": "Fake GPU",
-                        "memory_used_mb": 1000,
-                        "memory_total_mb": 16000,
-                        "utilization_pct": 4,
-                        "temperature_c": 40,
-                    }
-                ],
-                "gpu_error": None,
-                "ram_total_mb": 64000,
-                "ram_available_mb": 20000,
-                "swap_total_mb": 26000,
-                "swap_used_mb": 11000,
-                "disk_total_gb": 900.0,
-                "disk_free_gb": 400.0,
-                "disk_path": "/root/.cache",
-                "cpu_count": 16,
-                "load_1m": 0.5,
+                **self.system_facts,
+                "image_present": None if asked is None else self.system_facts["image_present"],
             }
 
         @app.get("/preflight")

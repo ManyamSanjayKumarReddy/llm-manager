@@ -1,0 +1,37 @@
+# What a GPU server needs
+
+<!-- Generated from backend/src/llm_manager/core/requirements.py. Do not edit by hand: run `python -m llm_manager.core.requirements > docs/REQUIREMENTS.md`. -->
+
+Wakeful's "Verify this server" checks these for you (Servers page).
+
+## NVIDIA GPUs that nvidia-smi can read
+
+Wakeful has been tested on Ada (RTX 4090) and Blackwell (RTX 5060 Ti, RTX PRO 4500) GPUs. The number of GPUs you register for the server should match what the machine has.
+
+## NVIDIA driver 570 or newer
+
+The vLLM image Wakeful starts (v0.10.1, CUDA 12.8) was tested with driver 570. An older driver may fail with a CUDA error when a model starts. A newer vLLM than v0.10.1 needs a newer CUDA and so a newer driver than 570.
+
+## Docker, with the NVIDIA container runtime
+
+Models run in Docker containers. Install Docker and the NVIDIA Container Toolkit; `docker info` must list the `nvidia` runtime.
+
+## The vLLM image
+
+Containers are made from one vLLM image (the build whose /sleep aborts running requests). It is downloaded the first time it is needed, which takes a few minutes.
+
+## RAM at least as large as the GPU memory
+
+A sleeping model keeps its weights in the server's RAM, up to the memory it used on the GPU. Keep RAM at least as large as the total GPU memory so several models can sleep at once.
+
+## At least 50 GB free for the model cache
+
+Models are downloaded once and kept in the cache folder. One model is often 10 to 40 GB.
+
+## A way out to Hugging Face
+
+Models are downloaded from huggingface.co. Without it only models already in the cache can start.
+
+## No inbound ports
+
+The agent connects out to Wakeful over an encrypted WebSocket. Nothing has to be opened on the server's firewall for Wakeful to reach it.

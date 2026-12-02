@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useCallback, useState, type SubmitEvent } from "react";
 
 import { api } from "../../api/client";
 import type { Server, StatusData } from "../../api/types";
@@ -6,12 +6,15 @@ import { Modal } from "../../components/Modal";
 import { Reveal } from "../../components/Reveal";
 import { Field, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
+import { ago } from "../../lib/format";
 import { Link } from "../../router/Link";
 import { useToast } from "../toast/context";
 import { AgentDialog } from "./AgentDialog";
 import { ConnectDialog } from "./ConnectDialog";
 import { ContainersDialog } from "./ContainersDialog";
 import { HostStatsView } from "./HostStats";
+import { Requirements } from "./Requirements";
+import { VerifyDialog } from "./VerifyDialog";
 
 /** The machines with GPUs. Models are placed on one of them, so GPU numbers stay unambiguous. */
 export function Servers() {
@@ -37,10 +40,13 @@ export function Servers() {
   const [connectFor, setConnectFor] = useState<string>();
   const [containersFor, setContainersFor] = useState<string>();
   const [editFor, setEditFor] = useState<string>();
+  const [verifyFor, setVerifyFor] = useState<string>();
   const agentServer = items.find((s) => s.name === agentFor);
   const connectServer = items.find((s) => s.name === connectFor);
   const containerServer = items.find((s) => s.name === containersFor);
   const editServer = items.find((s) => s.name === editFor);
+  const verifyServer = items.find((s) => s.name === verifyFor);
+  const refresh = useCallback(() => { void servers.reload(); }, [servers]);
   return (
     <div className="page">
       <PageHead eyebrow="Fleet" title="Servers">
@@ -61,10 +67,12 @@ export function Servers() {
               onConnect={() => { setConnectFor(server.name); }}
               onContainers={() => { setContainersFor(server.name); }}
               onEdit={() => { setEditFor(server.name); }}
+              onVerify={() => { setVerifyFor(server.name); }}
             />
           </Reveal>
         ))}
       </div>
+      <Reveal><Requirements /></Reveal>
       {items.length > 0 ? <p className="hint dim">Add models on the <Link to="/models">Models</Link> page. An agent lets you start, stop and create containers on a server from here.</p> : null}
 
       <Modal open={agentServer !== undefined} onClose={() => { setAgentFor(undefined); }} label="Agent settings">
@@ -75,6 +83,9 @@ export function Servers() {
       </Modal>
       <Modal open={containerServer !== undefined} onClose={() => { setContainersFor(undefined); }} label="Containers" size="fit">
         {containerServer ? <ContainersDialog server={containerServer} onClose={() => { setContainersFor(undefined); }} onChanged={() => { void servers.reload(); }} /> : null}
+      </Modal>
+      <Modal open={verifyServer !== undefined} onClose={() => { setVerifyFor(undefined); }} label="Verify server" size="md">
+        {verifyServer ? <VerifyDialog server={verifyServer} onClose={() => { setVerifyFor(undefined); }} onChanged={refresh} /> : null}
       </Modal>
       <Modal open={editServer !== undefined} onClose={() => { setEditFor(undefined); }} label="Edit server" size="md">
         {editServer ? (
@@ -107,7 +118,7 @@ function LiveLoad({ server }: { server: Server }) {
   return <HostStatsView stats={host.data} />;
 }
 
-function ServerCard({ server, status, onAgent, onConnect, onContainers, onEdit }: { server: Server; status: StatusData | undefined; onAgent: () => void; onConnect: () => void; onContainers: () => void; onEdit: () => void }) {
+function ServerCard({ server, status, onAgent, onConnect, onContainers, onEdit, onVerify }: { server: Server; status: StatusData | undefined; onAgent: () => void; onConnect: () => void; onContainers: () => void; onEdit: () => void; onVerify: () => void }) {
   const gpus = `${server.gpu_count} × ${server.gpu_type ?? "GPU"}`;
   const offline = server.tunnel && !server.tunnel_connected;
   return (
@@ -117,7 +128,10 @@ function ServerCard({ server, status, onAgent, onConnect, onContainers, onEdit }
           <h3>{server.name}</h3>
           <p className="dim">{gpus}</p>
         </div>
-        <ConnectionBadge server={server} />
+        <div className="server-badges">
+          {server.verified_at ? <span title={`Verified ${ago(server.verified_at)}`}><Pill tone="ok">verified</Pill></span> : null}
+          <ConnectionBadge server={server} />
+        </div>
       </div>
 
       <div className="server-card-body">
@@ -151,6 +165,7 @@ function ServerCard({ server, status, onAgent, onConnect, onContainers, onEdit }
         {server.has_agent ? (
           <>
             <button className="btn small primary" type="button" disabled={offline} onClick={onContainers}>Containers</button>
+            <button className="btn small" type="button" disabled={offline} onClick={onVerify}>Verify</button>
             <button className="btn small" type="button" onClick={server.tunnel ? onConnect : onAgent}>Agent settings</button>
           </>
         ) : (

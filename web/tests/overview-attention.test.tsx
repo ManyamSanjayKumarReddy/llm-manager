@@ -24,7 +24,7 @@ const status = {
 
 const server = (name: string, connected: boolean) => ({
   name, gpu_count: 2, gpu_type: null, agent_url: null, has_agent: false, tunnel: true,
-  tunnel_connected: connected, tunnel_last_seen: null, tunnel_agent_version: "1", models: [], created_at: "2026-11-01T00:00:00Z",
+  tunnel_connected: connected, tunnel_last_seen: null, tunnel_agent_version: "1", verified_at: null, models: [], created_at: "2026-11-01T00:00:00Z",
 });
 
 describe("Overview: needs attention and getting started", () => {
@@ -51,7 +51,7 @@ describe("Overview: needs attention and getting started", () => {
     expect(within(attention).getByText("3 requests are waiting for beta")).toBeInTheDocument();
 
     const steps = await screen.findByRole("region", { name: "Get started" });
-    expect(within(steps).getByText("3 steps left")).toBeInTheDocument(); // a server and a model exist; the rest is open
+    expect(within(steps).getByText("4 steps left")).toBeInTheDocument(); // a server and a model exist; the rest is open
     expect(within(steps).getByRole("link", { name: "Create a key" })).toHaveAttribute("href", "/api-keys");
     expect(screen.getByText("Requests held")).toBeInTheDocument();
     expect(screen.getByText("Resumed")).toBeInTheDocument();

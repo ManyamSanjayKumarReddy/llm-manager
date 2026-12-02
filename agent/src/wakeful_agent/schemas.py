@@ -83,6 +83,36 @@ class PreflightOut(BaseModel):
     containers: list[SeenContainer]
 
 
+class HostSystem(BaseModel):
+    """What the machine itself says about its software (see ``Host.system``)."""
+
+    os_name: str | None
+    kernel: str | None
+    driver_version: str | None  # the NVIDIA driver, e.g. "570.133.20"
+    cuda_version: str | None  # the newest CUDA the driver supports, e.g. "12.8"
+    hub_reachable: bool  # huggingface.co answers from here (models are downloaded from it)
+
+
+class DockerEngine(BaseModel):
+    """What Docker says about itself."""
+
+    version: str | None
+    runtimes: list[str]  # "nvidia" must be here for containers to see the GPUs
+
+
+class SystemOut(BaseModel):
+    """What "Verify this server" looks at, beyond the figures of ``/host``."""
+
+    os_name: str | None
+    kernel: str | None
+    docker_version: str | None
+    docker_runtimes: list[str]
+    driver_version: str | None
+    cuda_version: str | None
+    image_present: bool | None  # None: no image was asked about
+    hub_reachable: bool
+
+
 class PreviewOut(BaseModel):
     """The command a container with these settings would be created with."""
 

@@ -37,6 +37,7 @@ from llm_manager.schemas.containers import (
     PreflightOut,
 )
 from llm_manager.schemas.models import ModelCreate
+from llm_manager.schemas.verify import SystemOut
 from llm_manager.services.agents import AgentClient
 from llm_manager.services.audit import AuditService
 from llm_manager.services.logreason import failure_reason, last_line
@@ -187,6 +188,18 @@ class ContainerService:
         """GPU, memory and disk figures of the server."""
         _, agent = await self._agent(server_name)
         return HostOut.model_validate(await agent.call("GET", "/host"))
+
+    async def system(self, server_name: str, image: str) -> SystemOut | None:
+        """What the server's software is (None: its agent is too old to say)."""
+        _, agent = await self._agent(server_name)
+        try:
+            try:
+                raw = await agent.call("GET", "/system", params={"image": image})
+            except InvalidInputError:  # this agent does not allow that image: ask without it
+                raw = await agent.call("GET", "/system")
+        except NotFoundError:
+            return None
+        return SystemOut.model_validate(raw)
 
     async def logs(self, server_name: str, container: str, tail: int) -> LogsOut:
         """The last lines a container printed."""

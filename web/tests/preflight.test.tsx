@@ -8,7 +8,7 @@ import { mockApi, page, status, visit } from "./helpers";
 
 const server = {
   name: "box", gpu_count: 2, gpu_type: null, agent_url: null, has_agent: false, tunnel: true,
-  tunnel_connected: true, tunnel_last_seen: null, tunnel_agent_version: "1", models: [], created_at: "2026-11-01T00:00:00Z",
+  tunnel_connected: true, tunnel_last_seen: null, tunnel_agent_version: "1", verified_at: null, models: [], created_at: "2026-11-01T00:00:00Z",
 };
 
 describe("Add model: the server check", () => {
