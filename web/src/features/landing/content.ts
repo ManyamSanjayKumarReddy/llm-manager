@@ -147,6 +147,13 @@ export const NOT_BUILT = [
   "Sharing the load between two routers (a second one only waits to take over)",
 ] as const;
 
+export const PARTNER = {
+  email: "sanjaykumarreddymanyam@gmail.com",
+  subject: "Wakeful design partner",
+  get: ["Help installing it on your own GPU server", "A direct line to the person building it", "A say in what gets built next"],
+  ask: ["A GPU server and a couple of models you would really use", "Feedback each week while you try it"],
+} as const;
+
 export const FAQ = [
   {
     q: "Is this a cloud service?",

@@ -7,7 +7,7 @@ import { Reveal } from "../../components/Reveal";
 import { Deco } from "../../components/Stickers";
 import { Pill } from "../../components/ui";
 import { Link } from "../../router/Link";
-import { AUDIENCE, CONNECT_STEPS, FACTS, FAQ, FEATURES, NEEDS, NOT_BUILT, PRIORITY_STEPS, STEPS, TICKER, TRUST, VERIFY_EXAMPLE, type IconName } from "./content";
+import { AUDIENCE, CONNECT_STEPS, FACTS, FAQ, FEATURES, NEEDS, NOT_BUILT, PARTNER, PRIORITY_STEPS, STEPS, TICKER, TRUST, VERIFY_EXAMPLE, type IconName } from "./content";
 import { HeroDemo } from "./HeroDemo";
 
 const ICONS: Record<IconName, string> = {
@@ -51,6 +51,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         <Audience />
         <Requirements />
         <Faq />
+        <Partner />
         <Closing signedIn={signedIn} />
       </main>
       <Footer signedIn={signedIn} />
@@ -95,6 +96,7 @@ function Hero({ signedIn }: { signedIn: boolean }) {
         <p className="dim lead">{BRAND.description}</p>
         <div className="row hero-cta">
           <Cta signedIn={signedIn} big />
+          <a className="btn big" href="#partner">Become a design partner</a>
           <a className="btn big" href="#how">See how it works</a>
         </div>
         <ul className="facts-row">
@@ -434,6 +436,36 @@ function Faq() {
   );
 }
 
+const PARTNER_MAIL = `mailto:${PARTNER.email}?subject=${encodeURIComponent(PARTNER.subject)}`;
+
+function Partner() {
+  return (
+    <section className="section split top" id="partner" aria-labelledby="partner-title">
+      <Reveal>
+        <span className="eyebrow">Design partners</span>
+        <h2 id="partner-title" className="display">Become a design <em>partner</em>.</h2>
+        <p className="dim lead">We are looking for a few teams to run {BRAND.name} on their own GPUs and tell us what is missing.</p>
+        <div className="row hero-cta">
+          <a className="btn primary big" href={PARTNER_MAIL}>Email us to join</a>
+          <span className="dim mono small-text partner-mail">{PARTNER.email}</span>
+        </div>
+      </Reveal>
+      <Reveal delay={120}>
+        <div className="surface partner-card">
+          <div>
+            <h3>What you get</h3>
+            <ul>{PARTNER.get.map((item) => <li key={item}>{item}</li>)}</ul>
+          </div>
+          <div>
+            <h3>What we ask</h3>
+            <ul>{PARTNER.ask.map((item) => <li key={item}>{item}</li>)}</ul>
+          </div>
+        </div>
+      </Reveal>
+    </section>
+  );
+}
+
 function Closing({ signedIn }: { signedIn: boolean }) {
   return (
     <section className="closing" aria-labelledby="closing-title">
@@ -462,6 +494,7 @@ function Footer({ signedIn }: { signedIn: boolean }) {
         <a href="#security">Security</a>
         <a href="#requirements">Requirements</a>
         <a href="#faq">FAQ</a>
+        <a href="#partner">Design partners</a>
         <Link to={signedIn ? "/overview" : "/signin"}>{signedIn ? "Dashboard" : "Sign in"}</Link>
       </nav>
       <span className="mono dim small-text">© {new Date().getFullYear()} {BRAND.name}</span>

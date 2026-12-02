@@ -117,6 +117,14 @@ a.btn { text-decoration: none; }
 .not-built ul { margin: 0; padding-left: 18px; display: grid; gap: 10px; }
 .not-built li::marker { color: var(--amber); }
 
+/* design partners */
+#partner .hero-cta { margin-top: 24px; }
+.partner-mail { overflow-wrap: anywhere; user-select: all; }
+.partner-card { display: grid; gap: 24px; padding: 28px; }
+.partner-card h3 { font-size: 20px; margin-bottom: 10px; }
+.partner-card ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--dim); }
+.partner-card li::marker { color: var(--foam); }
+
 /* code */
 .code-card { padding: 0; overflow: hidden; }
 .code-tabs { display: flex; align-items: center; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--hair); }

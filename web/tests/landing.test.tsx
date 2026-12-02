@@ -41,7 +41,7 @@ describe("landing page", () => {
     mockApi({ "GET /api/auth/me": notLoggedIn });
     render(<App />);
     await screen.findByRole("heading", { level: 1 });
-    for (const heading of [/mostly idle/, /Connect, verify, then call it/, /One command connects a GPU server/, /Find the problem before a model does/, /stay on your machines/, /Everything around the wake-up/, /important one goes first/, /Same API/, /their own GPUs/, /What your server needs/, /Straight answers/, /Give your GPUs a rest/]) {
+    for (const heading of [/mostly idle/, /Connect, verify, then call it/, /One command connects a GPU server/, /Find the problem before a model does/, /stay on your machines/, /Everything around the wake-up/, /important one goes first/, /Same API/, /their own GPUs/, /What your server needs/, /Straight answers/, /Become a design partner/, /Give your GPUs a rest/]) {
       expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
     }
     const nav = screen.getByRole("navigation", { name: "Page sections" });
@@ -67,6 +67,13 @@ describe("landing page", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Not built yet" })).toBeInTheDocument();
     expect(screen.getByText("Example result")).toBeInTheDocument(); // the check shown is not live data
+  });
+
+  it("lets a team ask to be a design partner by email", async () => {
+    mockApi({ "GET /api/auth/me": notLoggedIn });
+    render(<App />);
+    expect(await screen.findByRole("link", { name: "Email us to join" })).toHaveAttribute("href", "mailto:sanjaykumarreddymanyam@gmail.com?subject=Wakeful%20design%20partner");
+    expect(screen.getByRole("link", { name: "Become a design partner" })).toHaveAttribute("href", "#partner");
   });
 
   it("answers the common questions", async () => {
