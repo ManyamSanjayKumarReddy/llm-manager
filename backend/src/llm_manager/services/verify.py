@@ -222,29 +222,34 @@ class VerifyService:
         self._audit = audit
         self._image = image
 
-    async def run(self, server_name: str, *, actor: str, ip: str | None) -> VerifyOut:
-        """Look at the server through its agent. Passing (no failures) is remembered."""
+    async def inspect(self, server_name: str) -> VerifyOut:
+        """Look at the server through its agent. Records nothing."""
         server: Server = await ServerService.get(server_name)
         host = await self._containers.host(server_name)
         system = await self._containers.system(server_name, self._image)
         checks = evaluate(host, system, expected_gpus=server.gpu_count)
         failures = sum(1 for c in checks if c.level == "fail")
         warnings = sum(1 for c in checks if c.level == "warn")
-        now = datetime.now(UTC)
-        server.verified_at = now if failures == 0 else None
+        return VerifyOut(
+            server=server_name,
+            checked_at=datetime.now(UTC),
+            ok=failures == 0,
+            failures=failures,
+            warnings=warnings,
+            checks=checks,
+        )
+
+    async def run(self, server_name: str, *, actor: str, ip: str | None) -> VerifyOut:
+        """``inspect``, and remember on the server whether it passed (no failures)."""
+        result = await self.inspect(server_name)
+        server = await ServerService.get(server_name)
+        server.verified_at = result.checked_at if result.ok else None
         await server.save(update_fields=["verified_at"])
         await self._audit.record(
             actor,
             "server.verify",
             target=server_name,
             ip=ip,
-            detail="passed" if failures == 0 else f"{failures} failed",
+            detail="passed" if result.ok else f"{result.failures} failed",
         )
-        return VerifyOut(
-            server=server_name,
-            checked_at=now,
-            ok=failures == 0,
-            failures=failures,
-            warnings=warnings,
-            checks=checks,
-        )
+        return result

@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request, status
 from llm_manager.api.container import Container
 from llm_manager.core.errors import UnavailableError
 from llm_manager.db.models import Role
+from llm_manager.services.access_tokens import AccessPrincipal
 from llm_manager.services.api_keys import ApiPrincipal
 from llm_manager.services.leader import NOT_HERE, leadership
 from llm_manager.services.sessions import SessionUser
@@ -76,10 +77,22 @@ async def require_admin(session: CsrfSessionDep) -> SessionUser:
 AdminDep = Annotated[SessionUser, Depends(require_admin)]
 
 
+def _bearer(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    return header[len(_BEARER_PREFIX) :] if header.lower().startswith(_BEARER_PREFIX) else None
+
+
+async def access_principal(request: Request, container: ContainerDep) -> AccessPrincipal:
+    """The program calling ``/api/read``. 401 if its access token is missing or no longer works."""
+    principal = await container.access_tokens.authenticate(_bearer(request))
+    if principal is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid access token")
+    return principal
+
+
 async def api_principal(request: Request, container: ContainerDep) -> ApiPrincipal:
     """The API key holder calling ``/v1/*``. 401 if the key is missing, unknown or revoked."""
-    header = request.headers.get("authorization", "")
-    token = header[len(_BEARER_PREFIX) :] if header.lower().startswith(_BEARER_PREFIX) else None
+    token = _bearer(request)
     principal = await container.api_keys.authenticate(token)
     if principal is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid API key")

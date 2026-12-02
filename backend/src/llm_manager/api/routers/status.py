@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
+from llm_manager.api.container import Container
 from llm_manager.api.deps import AdminDep, ContainerDep, SessionDep
 from llm_manager.api.pagination import PageDep
 from llm_manager.schemas.pagination import Page
@@ -15,8 +16,7 @@ router = APIRouter(prefix="/api", tags=["dashboard"])
 _EVENT_LIMIT = 60
 
 
-@router.get("/status")
-async def live_status(_: SessionDep, container: ContainerDep) -> StatusOut:
+async def status_snapshot(container: Container) -> StatusOut:
     """Live model states, GPU holders, counters and recent events."""
     snapshot = container.manager.snapshot(_EVENT_LIMIT)
     # After a restart the in-memory history is short: fill up with persisted events.
@@ -25,6 +25,12 @@ async def live_status(_: SessionDep, container: ContainerDep) -> StatusOut:
         older = [e for e in await container.stats.recent_events(_EVENT_LIMIT) if e.t < oldest]
         snapshot.events = (snapshot.events + older)[:_EVENT_LIMIT]
     return snapshot
+
+
+@router.get("/status")
+async def live_status(_: SessionDep, container: ContainerDep) -> StatusOut:
+    """Live model states, GPU holders, counters and recent events."""
+    return await status_snapshot(container)
 
 
 @router.get("/stats")

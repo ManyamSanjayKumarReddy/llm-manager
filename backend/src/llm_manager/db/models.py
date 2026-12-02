@@ -81,6 +81,27 @@ class ApiKey(Model):
         table = "api_keys"
 
 
+class AccessToken(Model):
+    """A read-only credential for a program such as the MCP server (``/api/read``)."""
+
+    id = fields.UUIDField(primary_key=True)
+    label = fields.CharField(max_length=100)
+    prefix = fields.CharField(max_length=16)  # first characters, to recognise a token
+    token_hash = fields.CharField(max_length=64, unique=True)
+    # Removing the person removes their tokens; None = made on the command line.
+    created_by: fields.ForeignKeyNullableRelation[User] = fields.ForeignKeyField(
+        "models.User", related_name="access_tokens", null=True, on_delete=fields.CASCADE
+    )
+    created_at = fields.DatetimeField(auto_now_add=True)
+    last_used_at = fields.DatetimeField(null=True)
+    revoked_at = fields.DatetimeField(null=True)
+
+    class Meta:
+        """Table options."""
+
+        table = "access_tokens"
+
+
 class RequestLog(Model):
     """One proxied request (no prompts or responses are stored)."""
 

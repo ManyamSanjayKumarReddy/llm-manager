@@ -120,6 +120,21 @@ export interface NewApiKey {
   rpm_limit: number | null;
 }
 
+/** A read-only token for a program such as the MCP server (the token itself is never listed). */
+export interface AccessToken {
+  id: string;
+  label: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_by: string | null;
+}
+
+export interface CreatedAccessToken extends AccessToken {
+  token: string;
+}
+
 /** What every list endpoint returns: one page plus the numbers for page controls. */
 export interface Page<T> {
   items: T[];
