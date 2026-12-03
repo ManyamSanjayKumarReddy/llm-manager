@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setCsrfToken } from "../src/api/client";
 import { App } from "../src/App";
-import { mockApi, openPage, page, stats, status, visit } from "./helpers";
+import { emptyOverview, mockApi, openPage, overview, page, status, visit } from "./helpers";
 
 const admin = { username: "root", role: "admin", csrf_token: "csrf-1" };
 const viewer = { ...admin, role: "viewer" };
@@ -12,7 +12,7 @@ const notLoggedIn = () => ({ status: 401, body: { detail: "not logged in" } });
 const base = {
   "GET /api/auth/me": () => ({ body: admin }),
   "GET /api/status": () => ({ body: status }),
-  "GET /api/stats": (_: RequestInit, q: URLSearchParams) => ({ body: page(stats, q) }),
+  "GET /api/overview": (_: RequestInit, q: URLSearchParams) => ({ body: overview(Number(q.get("hours"))) }),
   "GET /api/events": (_: RequestInit, q: URLSearchParams) => ({ body: page([], q) }),
 };
 
@@ -65,8 +65,7 @@ describe("sign-in", () => {
     await user.type(screen.getByLabelText("Password"), "a-long-passphrase");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: "gpt-oss-20b" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "qwen3-vl-8b" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Right now" })).toHaveTextContent("1 of 2models awake");
     expect(screen.getByText("root")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
@@ -84,7 +83,9 @@ describe("sign-in", () => {
   });
 });
 
-describe("overview", () => {
+describe("live status", () => {
+  beforeEach(() => { visit("/live"); });
+
   it("lists the configured models with their state and GPUs", async () => {
     mockApi(base);
     render(<App />);
@@ -116,7 +117,7 @@ describe("roles", () => {
     mockApi({ ...base, "GET /api/auth/me": () => ({ body: viewer }) });
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Sections" });
-    for (const shown of ["Overview", "History", "Connect", "Account"]) expect(within(nav).getByRole("link", { name: shown })).toBeInTheDocument();
+    for (const shown of ["Overview", "Live status", "History", "Connect", "Account"]) expect(within(nav).getByRole("link", { name: shown })).toBeInTheDocument();
     for (const hidden of ["Servers", "Models", "Usage", "API keys", "MCP", "Users", "Audit"]) expect(within(nav).queryByRole("link", { name: hidden })).not.toBeInTheDocument();
   });
 
@@ -128,19 +129,64 @@ describe("roles", () => {
   });
 });
 
-describe("history", () => {
-  it("shows requests, errors and latency per model", async () => {
+describe("overview", () => {
+  it("sums up traffic, speed and GPU time, then shows them model by model", async () => {
+    mockApi(base);
+    render(<App />);
+    const tile = async (name: string) => await screen.findByRole("group", { name });
+    expect(await tile("Requests")).toHaveTextContent("71 failed (14.3%)");
+    expect(await tile("Time to first token")).toHaveTextContent("2.1 smodel itself 180 ms · 95% within 2.4 s");
+    expect(await tile("Output speed")).toHaveTextContent("63 tokens/s");
+    expect(await tile("Answer time")).toHaveTextContent("1.2 swhole answer · 95% within 1.5 s");
+    expect(await tile("Tokens")).toHaveTextContent("12K9K in · 3K out");
+    expect(await tile("GPU time")).toHaveTextContent("20m 0s25% of it serving requests");
+
+    const [speed, took] = screen.getAllByRole("table").filter((t) => t.classList.contains("cards")) as [HTMLElement, HTMLElement];
+    const cells = (table: HTMLElement, row: number) => [...(within(table).getAllByRole("row")[row] as HTMLElement).querySelectorAll("td")].map((c) => c.textContent);
+    expect(cells(speed, 1)).toEqual(["gpt-oss-20bawake", "7", "1 · 14.3%", "2.1 smodel 180 ms", "63 t/s", "1.2 s95% 1.5 s", "900 ms"]);
+    expect(cells(took, 1)).toEqual(["gpt-oss-20bawake", "20m 0s", "10m 0s", "2m 30s", "25%", "9K", "3K"]);
+    expect(cells(speed, 2).slice(0, 3)).toEqual(["retiredno longer registered", "0", "0"]);
+    // the charts can be read without a mouse
+    expect(screen.getAllByRole("button", { name: /: 5 requests, 1 failed$/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /: no streamed requests$/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /: 20m 0s GPU time, 5m 0s serving requests$/ })).toHaveLength(1);
+  });
+
+  it("asks again for everything when another range is chosen", async () => {
+    const calls = mockApi(base);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "7 days" }));
+    expect(await screen.findByText("Everything below covers the last 7 days (UTC days).")).toBeInTheDocument();
+    await waitFor(() => { expect(calls.some((c) => c.key === "GET /api/overview" && c.query.get("hours") === "168")).toBe(true); });
+    expect(await screen.findByRole("group", { name: "Requests" })).toBeInTheDocument();
+  });
+
+  it("says so when nothing happened in the range", async () => {
+    mockApi({ ...base, "GET /api/overview": () => ({ body: emptyOverview }) });
+    render(<App />);
+    expect(await screen.findByText("No traffic in this range")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Requests" })).not.toBeInTheDocument();
+  });
+
+  it("leads to the live status", async () => {
     mockApi(base);
     const user = userEvent.setup();
     render(<App />);
+    await user.click(within(await screen.findByRole("region", { name: "Right now" })).getByRole("link", { name: "Live status" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Live status" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/live");
+  });
+});
+
+describe("history", () => {
+  it("shows the wake and sleep events", async () => {
+    mockApi({ ...base, "GET /api/events": (_, q) => ({ body: page([{ t: 1_700_000_000, model: "gpt-oss-20b", kind: "woke", detail: "0.81s" }], q) }) });
+    const user = userEvent.setup();
+    render(<App />);
     await openPage(user, "History");
-    const row = (await screen.findByRole("cell", { name: "gpt-oss-20b" })).closest("tr") as HTMLElement;
-    expect(within(row).getByText("1.2 s")).toBeInTheDocument();
-    expect(within(row).getByText("1.5 s")).toBeInTheDocument();
-    expect(within(row).getByText("2.1 s")).toBeInTheDocument(); // first token, as the client waited
-    expect(within(row).getByText("model 180 ms · p95 2.4 s")).toBeInTheDocument();
-    expect(within(row).getByText("63")).toBeInTheDocument(); // tokens per second
-    expect(within(row).getByText(/1 · 14\.3%/)).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "0.81s" })).toBeInTheDocument();
+    expect(screen.queryByText("Per model")).not.toBeInTheDocument();
   });
 });
 

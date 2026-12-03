@@ -50,7 +50,21 @@ export function page<T>(items: T[], query: URLSearchParams, total = items.length
   return { items, total, page: current, page_size, pages: Math.max(1, Math.ceil(total / page_size)) };
 }
 
-export const stats = [{ model: "gpt-oss-20b", requests: 7, errors: 1, p50_ms: 1200, p95_ms: 1500, avg_queue_wait_ms: 900, timed_requests: 5, p50_ttft_ms: 2100, p95_ttft_ms: 2400, p50_model_ttft_ms: 180, tokens_per_s: 63.4 }];
+const none = { requests: 0, errors: 0, prompt_tokens: 0, completion_tokens: 0, timed_requests: 0, p50_ms: null, p95_ms: null, avg_queue_wait_ms: null, p50_ttft_ms: null, p95_ttft_ms: null, p50_model_ttft_ms: null, tokens_per_s: null, awake_s: 0, busy_s: 0, gpu_s: 0, busy_gpu_s: 0 };
+const busy = { requests: 7, errors: 1, prompt_tokens: 9000, completion_tokens: 3000, timed_requests: 5, p50_ms: 1200, p95_ms: 1500, avg_queue_wait_ms: 900, p50_ttft_ms: 2100, p95_ttft_ms: 2400, p50_model_ttft_ms: 180, tokens_per_s: 63.4, awake_s: 600, busy_s: 150, gpu_s: 1200, busy_gpu_s: 300 };
+const point = (t: string, requests: number, errors: number, ttft: number | null, gpu: number, working: number) => ({ t, requests, errors, p50_ttft_ms: ttft, gpu_s: gpu, busy_gpu_s: working });
+
+/** What GET /api/overview answers for a range of ``hours``: one busy model, and one that was not called. */
+export const overview = (hours = 24) => ({
+  hours,
+  bucket: hours > 24 ? "day" : "hour",
+  since: "2026-12-02T00:00:00Z",
+  totals: busy,
+  series: [point("2026-12-02T00:00:00Z", 2, 0, null, 0, 0), point("2026-12-03T00:00:00Z", 5, 1, 2100, 1200, 300)],
+  models: [{ model: "gpt-oss-20b", ...busy }, { model: "retired", ...none, awake_s: 30, gpu_s: 30 }],
+});
+
+export const emptyOverview = { ...overview(), totals: none, series: [], models: [] };
 
 /** Go to a page from the side navigation. */
 export async function openPage(user: { click: (el: Element) => Promise<void> }, name: string): Promise<void> {

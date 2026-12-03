@@ -31,10 +31,10 @@ const status = {
 let me = admin;
 let calls: ReturnType<typeof mockApi> = [];
 
-describe("Overview grouped by server", () => {
+describe("Live status grouped by server", () => {
   beforeEach(() => {
     me = admin;
-    visit("/overview");
+    visit("/live");
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} takeRecords() { return []; } });
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
     vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);

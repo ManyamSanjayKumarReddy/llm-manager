@@ -8,14 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { setCsrfToken } from "../src/api/client";
 import { App } from "../src/App";
 import { NEEDS } from "../src/features/landing/content";
-import { mockApi, page, stats, status, visit } from "./helpers";
+import { mockApi, overview, page, status, visit } from "./helpers";
 
 const notLoggedIn = () => ({ status: 401, body: { detail: "not logged in" } });
 const admin = { username: "root", role: "admin", csrf_token: "c" };
 const signedIn = {
   "GET /api/auth/me": () => ({ body: admin }),
   "GET /api/status": () => ({ body: status }),
-  "GET /api/stats": (_: RequestInit, q: URLSearchParams) => ({ body: page(stats, q) }),
+  "GET /api/overview": () => ({ body: overview() }),
   "GET /api/events": (_: RequestInit, q: URLSearchParams) => ({ body: page([], q) }),
 };
 
@@ -216,7 +216,7 @@ describe("logo and in-page links", () => {
 describe("pinned page title", () => {
   const routes = {
     ...signedIn,
-    "GET /api/stats": (_: RequestInit, q: URLSearchParams) => ({ body: page(stats, q) }),
+    "GET /api/overview": () => ({ body: overview() }),
   };
 
   /** Pretend the page is scrolled: the big title sits at ``headBottom``, the navigation ends at 64. */
@@ -241,7 +241,7 @@ describe("pinned page title", () => {
     scrollTo(-120); // scrolled far past it
     await vi.waitFor(() => { expect(pin).toHaveClass("on"); });
     expect(within(pin).getByText("History")).toBeInTheDocument();
-    expect(within(pin).getByText(/How many requests each model served/)).toBeInTheDocument();
+    expect(within(pin).getByText(/Every wake, sleep, swap and failure/)).toBeInTheDocument();
 
     scrollTo(300); // back to the top
     await vi.waitFor(() => { expect(pin).not.toHaveClass("on"); });

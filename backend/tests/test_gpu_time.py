@@ -7,7 +7,7 @@ import pytest
 
 from llm_manager.core.models_config import ModelSpec
 from llm_manager.core.settings import Settings
-from llm_manager.db.models import GpuTimeDaily
+from llm_manager.db.models import GpuTimeHourly
 from llm_manager.engine.states import ModelRuntime, State
 from llm_manager.services.maintenance import cleanup
 from tests.conftest import StackFactory, eventually, until_busy
@@ -81,8 +81,8 @@ async def test_gpu_time_is_written_down_and_reported(make_stack: StackFactory) -
     manager.collect_gpu_time()  # the same day adds up in one row
 
     async def written() -> bool:
-        row = await GpuTimeDaily.get_or_none(model="a")
-        return row is not None and row.awake_ms >= 550
+        rows = await GpuTimeHourly.filter(model="a")  # two only if the hour turned meanwhile
+        return sum(row.awake_ms for row in rows) >= 550
 
     await eventually(written)
     client = await stack.login()
@@ -98,8 +98,8 @@ async def test_gpu_time_is_written_down_and_reported(make_stack: StackFactory) -
 
 
 async def test_old_gpu_time_is_cleared_with_the_other_totals(db: None) -> None:
-    today = datetime.now(UTC).date()
-    for day in (today, today - timedelta(days=800)):
-        await GpuTimeDaily.create(day=day, model="a", awake_ms=1, gpu_ms=1)
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    for hour in (now, now - timedelta(days=800)):
+        await GpuTimeHourly.create(hour=hour, model="a", awake_ms=1, gpu_ms=1)
     await cleanup(Settings(secret_key="x" * 40, database_url="postgres://u:p@localhost/d"))
-    assert [row.day for row in await GpuTimeDaily.all()] == [today]
+    assert [row.hour for row in await GpuTimeHourly.all()] == [now]

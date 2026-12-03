@@ -45,24 +45,24 @@ class GpuTimeRecord:
 
 
 _UPSERT_GPU_SQL = """
-INSERT INTO gpu_time_daily (day, model, awake_ms, busy_ms, gpu_ms, busy_gpu_ms)
+INSERT INTO gpu_time_hourly (hour, model, awake_ms, busy_ms, gpu_ms, busy_gpu_ms)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (day, model) DO UPDATE SET
-    awake_ms = gpu_time_daily.awake_ms + EXCLUDED.awake_ms,
-    busy_ms = gpu_time_daily.busy_ms + EXCLUDED.busy_ms,
-    gpu_ms = gpu_time_daily.gpu_ms + EXCLUDED.gpu_ms,
-    busy_gpu_ms = gpu_time_daily.busy_gpu_ms + EXCLUDED.busy_gpu_ms
+ON CONFLICT (hour, model) DO UPDATE SET
+    awake_ms = gpu_time_hourly.awake_ms + EXCLUDED.awake_ms,
+    busy_ms = gpu_time_hourly.busy_ms + EXCLUDED.busy_ms,
+    gpu_ms = gpu_time_hourly.gpu_ms + EXCLUDED.gpu_ms,
+    busy_gpu_ms = gpu_time_hourly.busy_gpu_ms + EXCLUDED.busy_gpu_ms
 """
 
 
 async def _add_gpu_time(records: list[GpuTimeRecord]) -> None:
-    """Add GPU time to the per-day, per-model totals."""
-    today = datetime.now(UTC).date()
+    """Add GPU time to the per-hour, per-model totals."""
+    hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     connection = Tortoise.get_connection("default")
     for r in records:
         u = r.used
         ms = [round(seconds * 1000) for seconds in (u.awake, u.busy, u.gpu, u.busy_gpu)]
-        await connection.execute_query(_UPSERT_GPU_SQL, [today, r.model, *ms])
+        await connection.execute_query(_UPSERT_GPU_SQL, [hour, r.model, *ms])
 
 
 _UPSERT_DAILY_SQL = """

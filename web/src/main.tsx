@@ -13,6 +13,7 @@ import "./styles/addmodel.css";
 import "./styles/containers.css";
 import "./styles/fleet.css";
 import "./styles/usage.css";
+import "./styles/overview.css";
 import "./styles/connect.css";
 import "./styles/panels.css";
 import "./styles/responsive.css";

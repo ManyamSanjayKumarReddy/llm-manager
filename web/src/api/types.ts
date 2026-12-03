@@ -63,10 +63,12 @@ export interface StatusData {
   events: RouterEvent[];
 }
 
-export interface ModelStats {
-  model: string;
+/** Traffic, speed and GPU time added up over a range. Times are medians unless said otherwise. */
+export interface Figures {
   requests: number;
   errors: number;
+  prompt_tokens: number;
+  completion_tokens: number;
   p50_ms: number | null;
   p95_ms: number | null;
   avg_queue_wait_ms: number | null;
@@ -78,8 +80,37 @@ export interface ModelStats {
   /** The model's own part of it. */
   p50_model_ttft_ms: number | null;
   tokens_per_s: number | null;
+  /** Wall clock time models held their GPUs, and how much of that with a request running. */
+  awake_s: number;
+  busy_s: number;
+  /** The same, times the number of GPUs. */
+  gpu_s: number;
+  busy_gpu_s: number;
 }
 
+export interface ModelFigures extends Figures {
+  model: string;
+}
+
+/** One hour or one day of the range. */
+export interface OverviewPoint {
+  /** Its start, UTC. */
+  t: string;
+  requests: number;
+  errors: number;
+  p50_ttft_ms: number | null;
+  gpu_s: number;
+  busy_gpu_s: number;
+}
+
+export interface OverviewData {
+  hours: number;
+  bucket: "hour" | "day";
+  since: string;
+  totals: Figures;
+  series: OverviewPoint[];
+  models: ModelFigures[];
+}
 
 export interface AuditEntry {
   ts: string;
@@ -298,30 +329,7 @@ export interface UsageKey extends UsageTotals {
   last_used_at: string | null;
 }
 
-/** GPU seconds: how long models held GPUs, times the number of GPUs. */
-export interface GpuUse {
-  gpu_s: number;
-  busy_gpu_s: number;
-}
-
-export interface GpuDay extends GpuUse {
-  day: string;
-}
-
-export interface GpuModel extends GpuUse {
-  model: string;
-  /** Wall clock time it held its GPUs, and how much of that with a request running. */
-  awake_s: number;
-  busy_s: number;
-}
-
-export interface GpuUsage extends GpuUse {
-  daily: GpuDay[];
-  models: GpuModel[];
-}
-
 export interface Usage {
-  gpu: GpuUsage;
   days: number;
   totals: UsageTotals;
   daily: UsageDay[];

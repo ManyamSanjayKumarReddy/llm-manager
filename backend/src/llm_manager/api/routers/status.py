@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 from llm_manager.api.container import Container
 from llm_manager.api.deps import AdminDep, ContainerDep, SessionDep
 from llm_manager.api.pagination import PageDep
+from llm_manager.schemas.overview import OverviewOut
 from llm_manager.schemas.pagination import Page
 from llm_manager.schemas.status import AuditOut, EventOut, ModelStats, StatusOut
 
@@ -31,6 +32,16 @@ async def status_snapshot(container: Container) -> StatusOut:
 async def live_status(_: SessionDep, container: ContainerDep) -> StatusOut:
     """Live model states, GPU holders, counters and recent events."""
     return await status_snapshot(container)
+
+
+@router.get("/overview")
+async def overview(
+    _: SessionDep,
+    container: ContainerDep,
+    hours: Annotated[int, Query(ge=1, le=720)] = 24,
+) -> OverviewOut:
+    """Traffic, speed and GPU time over the last ``hours``, in total, over time and per model."""
+    return await container.overview.look_back(hours)
 
 
 @router.get("/stats")

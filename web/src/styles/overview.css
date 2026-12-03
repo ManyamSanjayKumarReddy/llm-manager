@@ -1,0 +1,41 @@
+/* Overview: the live picture in short, then one range of traffic, speed and GPU time. */
+.right-now .mini-stats b { font-variant-numeric: tabular-nums; }
+.now-servers { list-style: none; margin: 0; padding: 0; display: grid; }
+.now-servers li { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--hair); }
+.now-name { font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .now-servers li { grid-template-columns: minmax(0, 1fr); } }
+
+.part-title { font-size: 18px; letter-spacing: -0.015em; }
+.overview-main > .range-row { margin-top: 8px; align-items: end; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.kpis .stat { align-content: start; }
+.kpis .stat .note { font-size: 12.5px; color: var(--faint); line-height: 1.45; }
+.kpis .stat .note.warn { color: var(--rose); }
+
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.charts > :last-child { grid-column: 1 / -1; }
+@media (max-width: 860px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+/* Side by side, the plots share a baseline even when only one of the two charts has a legend. */
+.surface.chart-card { display: flex; flex-direction: column; min-width: 0; gap: 12px; }
+.chart-card > :first-child { margin-bottom: auto; }
+.chart-none { height: 232px; margin: 0; display: grid; place-items: center; font-size: 13px; color: var(--faint); border-bottom: 1px solid var(--hair); }
+.chart-card .daily .y { min-width: 40px; }
+.swatch.failed, .seg.failed { background: var(--series-failed); }
+
+.model-name { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+@media (max-width: 720px) { .model-name { flex-wrap: wrap; white-space: normal; } }
+
+/* The table scrolls under the card's padding, so it may be that much wider than the card's content. */
+.overview-main .table-wrap { max-width: none; }
+
+@media (max-width: 600px) {
+  .right-now .mini-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis .stat { padding: 14px; }
+  .kpis .stat .value { font-size: 22px; }
+}
+
+.terms { margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px 24px; }
+.terms dt { font-size: 13px; font-weight: 600; }
+.terms dd { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--dim); }

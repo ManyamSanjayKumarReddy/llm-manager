@@ -6,6 +6,7 @@ import { Account } from "./features/account/Account";
 import { Connect } from "./features/connect/Connect";
 import { Audit } from "./features/audit/Audit";
 import { History } from "./features/history/History";
+import { Live } from "./features/live/Live";
 import { Mcp } from "./features/mcp/Mcp";
 import { ApiKeys } from "./features/keys/ApiKeys";
 import { Models } from "./features/models/Models";
@@ -34,6 +35,7 @@ export interface DashboardPage {
 
 export const PAGES: readonly DashboardPage[] = [
   { path: "/overview", title: "Overview", icon: "grid", nav: true, view: <Overview /> },
+  { path: "/live", title: "Live status", icon: "activity", nav: true, group: "Fleet", view: <Live /> },
   { path: "/servers", title: "Servers", icon: "server", admin: true, nav: true, group: "Fleet", view: <Servers /> },
   { path: "/models", title: "Models", icon: "cube", admin: true, nav: true, group: "Fleet", view: <Models /> },
   { path: "/usage", title: "Usage", icon: "chart", admin: true, nav: true, group: "Activity", view: <Usage /> },

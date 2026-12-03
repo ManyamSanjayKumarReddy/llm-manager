@@ -145,11 +145,11 @@ class UsageDaily(Model):
         unique_together: ClassVar = [("day", "api_key_id", "model")]
 
 
-class GpuTimeDaily(Model):
-    """GPU time per day and model. Outlives the request log."""
+class GpuTimeHourly(Model):
+    """GPU time per hour and model. Outlives the request log."""
 
     id = fields.BigIntField(primary_key=True)
-    day = fields.DateField(db_index=True)  # UTC
+    hour = fields.DatetimeField(db_index=True)  # the start of the hour, UTC
     model = fields.CharField(max_length=100)
     awake_ms = fields.BigIntField(default=0)  # holding its GPUs
     busy_ms = fields.BigIntField(default=0)  # ... with a request running
@@ -159,8 +159,8 @@ class GpuTimeDaily(Model):
     class Meta:
         """Table options."""
 
-        table = "gpu_time_daily"
-        unique_together: ClassVar = [("day", "model")]
+        table = "gpu_time_hourly"
+        unique_together: ClassVar = [("hour", "model")]
 
 
 class Event(Model):

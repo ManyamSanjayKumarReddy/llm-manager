@@ -9,11 +9,8 @@ from llm_manager.schemas.status import EventOut, ModelStats
 
 _WINDOW = "ts > now() - make_interval(hours => $1)"
 
-_PER_MODEL_SQL = f"""
-SELECT model,
-       COUNT(*) AS requests,
-       COUNT(*) FILTER (WHERE status >= 400) AS errors,
-       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,
+# How long answers took, over whatever rows are grouped (also used by the Overview page).
+SPEED_COLUMNS = """       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,
        percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95_ms,
        AVG(queue_wait_ms) AS avg_queue_wait_ms,
        COUNT(ttft_ms) AS timed_requests,
@@ -22,7 +19,13 @@ SELECT model,
        percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms) AS p50_model_ttft_ms,
        percentile_cont(0.5) WITHIN GROUP (
            ORDER BY (completion_tokens - 1) * 1000.0 / NULLIF(gen_ms, 0)
-       ) FILTER (WHERE completion_tokens >= 5 AND gen_ms > 0) AS tokens_per_s
+       ) FILTER (WHERE completion_tokens >= 5 AND gen_ms > 0) AS tokens_per_s"""
+
+_PER_MODEL_SQL = f"""
+SELECT model,
+       COUNT(*) AS requests,
+       COUNT(*) FILTER (WHERE status >= 400) AS errors,
+{SPEED_COLUMNS}
 FROM request_log
 WHERE {_WINDOW}
 GROUP BY model

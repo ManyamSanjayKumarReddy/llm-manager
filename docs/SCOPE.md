@@ -23,7 +23,7 @@ Three parts:
 | Part | What it is |
 |---|---|
 | **Router** (`backend/`) | FastAPI + PostgreSQL. The OpenAI-compatible `/v1` endpoint, the scheduler that decides which model owns a GPU, API keys, users, usage, audit. |
-| **Dashboard** (`web/`) | React + TypeScript. Overview, Servers, Models, Usage, History, Connect, Users, Scheduling, Audit, Account, plus a public landing page. |
+| **Dashboard** (`web/`) | React + TypeScript. Overview, Live status, Servers, Models, Usage, History, Connect, Users, Scheduling, Audit, Account, plus a public landing page. |
 | **Agent** (`agent/`) | A small Docker container on each GPU server. Starts, stops, creates and removes that server's vLLM containers and reports its GPU, RAM and disk. It connects *out* to Wakeful, so the GPU server needs no open port. |
 
 ---
@@ -103,9 +103,10 @@ Where it runs: one Linux host for Wakeful (Python 3.12+, PostgreSQL in Docker, a
 - Users with roles `admin` and `viewer`. No default account; the first admin is created from the command line and nobody can sign up. The last admin cannot be removed.
 
 ### 4.9 Observability
-- **Overview:** live state of every model grouped by server (asleep, waking, awake, busy, starting, down with the reason), queue and running counts.
-- **History:** requests, errors, time to first token and output tokens per second (measured on streamed requests), median and p95 latency, queue wait, and every wake, sleep, swap and preemption, per model and time window, including how an engine was proven idle.
-- **Usage:** requests and tokens per API key, model and day, and the GPU time each model used: how long it held its GPUs, and how much of that it was serving requests (kept two years by default).
+- **Overview:** what needs attention, who holds each GPU, and for the last 24 hours, 7 days or 30 days: requests and failures, time to first token and output tokens per second (measured on streamed requests), answer time, tokens, and GPU time (how long models held their GPUs, and how much of that they were serving requests), in total, over time and per model.
+- **Live status:** the state of every model grouped by server (asleep, waking, awake, busy, starting, down with the reason), queue and running counts, container logs and recent events.
+- **History:** every wake, sleep, swap, failure and preemption, per model and kind, including how an engine was proven idle.
+- **Usage:** requests and tokens per API key, model and day (daily totals and GPU time are kept two years by default).
 - **Audit:** every administrative change (who, what, from which IP), kept a year by default.
 - **Connect page:** the base URL, API key and model names a developer needs, as plain tables.
 

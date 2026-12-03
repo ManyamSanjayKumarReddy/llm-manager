@@ -1,6 +1,6 @@
-"""Token, request and GPU time usage, read from the per-day totals."""
+"""Token, request and GPU time usage, read from the stored totals."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -48,22 +48,23 @@ GROUP BY k.id
 ORDER BY SUM(u.prompt_tokens + u.completion_tokens) DESC NULLS LAST, k.label
 """  # noqa: S608
 _GPU_DAILY_SQL = """
-SELECT day, SUM(gpu_ms) AS gpu_ms, SUM(busy_gpu_ms) AS busy_gpu_ms
-FROM gpu_time_daily
-WHERE day >= $1
-GROUP BY day
+SELECT (hour AT TIME ZONE 'UTC')::date AS day,
+       SUM(gpu_ms) AS gpu_ms, SUM(busy_gpu_ms) AS busy_gpu_ms
+FROM gpu_time_hourly
+WHERE hour >= $1
+GROUP BY 1
 """
 _GPU_MODELS_SQL = """
 SELECT model, SUM(awake_ms) AS awake_ms, SUM(busy_ms) AS busy_ms,
        SUM(gpu_ms) AS gpu_ms, SUM(busy_gpu_ms) AS busy_gpu_ms
-FROM gpu_time_daily
-WHERE day >= $1
+FROM gpu_time_hourly
+WHERE hour >= $1
 GROUP BY model
 ORDER BY SUM(gpu_ms) DESC, model
 """
 
 
-def _seconds(row: dict[str, Any], *names: str) -> dict[str, float]:
+def seconds_of(row: dict[str, Any], *names: str) -> dict[str, float]:
     """``{"gpu_s": ...}`` from the row's ``gpu_ms`` (and so on); 0 for a missing row."""
     return {f"{name}_s": int(row.get(f"{name}_ms") or 0) / 1000 for name in names}
 
@@ -126,15 +127,16 @@ class UsageService:
 
     async def _gpu(self, days: int) -> GpuUsage:
         start = self._start(days)
+        since = datetime.combine(start, time(), UTC)
         connection = Tortoise.get_connection("default")
-        found = {r["day"]: r for r in await connection.execute_query_dict(_GPU_DAILY_SQL, [start])}
+        found = {r["day"]: r for r in await connection.execute_query_dict(_GPU_DAILY_SQL, [since])}
         daily = [
-            GpuDay(day=day, **_seconds(found.get(day, {}), "gpu", "busy_gpu"))
+            GpuDay(day=day, **seconds_of(found.get(day, {}), "gpu", "busy_gpu"))
             for day in (start + timedelta(days=i) for i in range(days))
         ]
         models = [
-            GpuModel(model=r["model"], **_seconds(r, "awake", "busy", "gpu", "busy_gpu"))
-            for r in await connection.execute_query_dict(_GPU_MODELS_SQL, [start])
+            GpuModel(model=r["model"], **seconds_of(r, "awake", "busy", "gpu", "busy_gpu"))
+            for r in await connection.execute_query_dict(_GPU_MODELS_SQL, [since])
         ]
         return GpuUsage(
             gpu_s=sum(d.gpu_s for d in daily),

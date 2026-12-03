@@ -2,6 +2,7 @@
 :root {
   --series-prompt: #2e7dff;
   --series-completion: #c08215;
+  --series-failed: #d9546b;
 }
 
 .range-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }

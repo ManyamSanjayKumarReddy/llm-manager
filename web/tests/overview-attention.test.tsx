@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setCsrfToken } from "../src/api/client";
@@ -53,8 +53,7 @@ describe("Overview: needs attention and getting started", () => {
     const steps = await screen.findByRole("region", { name: "Get started" });
     expect(within(steps).getByText("4 steps left")).toBeInTheDocument(); // a server and a model exist; the rest is open
     expect(within(steps).getByRole("link", { name: "Create a key" })).toHaveAttribute("href", "/api-keys");
-    expect(screen.getByText("Requests held")).toBeInTheDocument();
-    expect(screen.getByText("Resumed")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Right now" })).toHaveTextContent("3waiting"); // the held ones
   });
 
   it("shows a viewer what is wrong with the models, but no setup steps and no server calls", async () => {
@@ -71,17 +70,28 @@ describe("Overview: needs attention and getting started", () => {
     expect(calls.some((c) => c.key === "GET /api/keys")).toBe(false);
   });
 
+  it("shows on the live status what was held and run again", async () => {
+    visit("/live");
+    mockApi({
+      "GET /api/auth/me": () => ({ body: { username: "eve", role: "viewer", csrf_token: "c" } }),
+      "GET /api/status": () => ({ body: status }),
+    });
+    render(<App />);
+    expect(await screen.findByText("Requests held")).toBeInTheDocument();
+    expect(screen.getByText("Resumed")).toBeInTheDocument();
+  });
+
   it("hides the steps once everything is set up", async () => {
     const busy = { ...status, models: { beta: model("box-1", "awake", [1], { requests: 5 }) } };
     mockApi({
       "GET /api/auth/me": () => ({ body: { username: "root", role: "admin", csrf_token: "c" } }),
       "GET /api/status": () => ({ body: busy }),
-      "GET /api/servers": () => ({ body: [server("box-1", true)] }),
+      "GET /api/servers": () => ({ body: [{ ...server("box-1", true), verified_at: "2026-11-02T00:00:00Z" }] }),
       "GET /api/keys": (_, q) => ({ body: page([{ id: "k" }], q) }),
     });
     render(<App />);
-    await screen.findByText("Your servers");
-    expect(screen.queryByRole("region", { name: "Get started" })).not.toBeInTheDocument();
+    await screen.findByRole("region", { name: "Right now" });
+    await waitFor(() => { expect(screen.queryByRole("region", { name: "Get started" })).not.toBeInTheDocument(); });
     expect(screen.queryByRole("region", { name: "Needs attention" })).not.toBeInTheDocument();
   });
 });

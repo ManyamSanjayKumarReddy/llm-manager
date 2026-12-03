@@ -14,7 +14,7 @@ import type {
   ManagedModel,
   ModelChanges,
   ModelCheck,
-  ModelStats,
+  OverviewData,
   NewApiKey,
   NewContainer,
   NewModel,
@@ -167,7 +167,7 @@ export const api = {
     send("POST", "/api/auth/password", { current_password, new_password }),
 
   status: () => request<StatusData>("GET", "/api/status"),
-  stats: (q: ListQuery & { hours: number }) => request<Page<ModelStats>>("GET", `/api/stats${query(q)}`),
+  overview: (hours: number) => request<OverviewData>("GET", `/api/overview?hours=${hours}`),
   events: (q: ListQuery & { model?: string; kind?: string }) => request<Page<RouterEvent>>("GET", `/api/events${query(q)}`),
   audit: (q: ListQuery & { q?: string }) => request<Page<AuditEntry>>("GET", `/api/audit${query(q)}`),
 

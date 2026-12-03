@@ -12,6 +12,7 @@ from llm_manager.services.audit import AuditService
 from llm_manager.services.containers import ContainerService
 from llm_manager.services.login import LoginService
 from llm_manager.services.models import ModelService
+from llm_manager.services.overview import OverviewService
 from llm_manager.services.recorder import Recorder
 from llm_manager.services.scheduler_settings import SchedulerSettingsService
 from llm_manager.services.servers import ServerService
@@ -43,6 +44,7 @@ class Container:
     api_keys: ApiKeyService
     stats: StatsService
     usage: UsageService
+    overview: OverviewService
     scheduler_settings: SchedulerSettingsService
     recorder: Recorder
 
@@ -72,6 +74,7 @@ def build_container(
         api_keys=ApiKeyService(audit),
         stats=StatsService(),
         usage=UsageService(),
+        overview=OverviewService(),
         scheduler_settings=SchedulerSettingsService(
             manager, audit, allow_private_webhook=settings.alert_webhook_allow_private
         ),

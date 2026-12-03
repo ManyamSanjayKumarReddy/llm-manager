@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from tortoise.exceptions import BaseORMException
 
 from llm_manager.core.settings import Settings
-from llm_manager.db.models import AuditLog, Event, GpuTimeDaily, RequestLog, Session, UsageDaily
+from llm_manager.db.models import AuditLog, Event, GpuTimeHourly, RequestLog, Session, UsageDaily
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +23,9 @@ async def cleanup(settings: Settings) -> None:
     await Event.filter(ts__lt=history_cutoff).delete()
     usage_cutoff = (now - timedelta(days=settings.usage_retention_days)).date()
     await UsageDaily.filter(day__lt=usage_cutoff).delete()
-    await GpuTimeDaily.filter(day__lt=usage_cutoff).delete()
+    await GpuTimeHourly.filter(
+        hour__lt=now - timedelta(days=settings.usage_retention_days)
+    ).delete()
     await AuditLog.filter(ts__lt=now - timedelta(days=settings.audit_retention_days)).delete()
 
 
