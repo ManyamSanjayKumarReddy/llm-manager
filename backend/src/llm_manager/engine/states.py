@@ -31,6 +31,17 @@ HOLDS_GPU = frozenset({State.AWAKE, State.WAKING, State.SLEEPING})
 
 
 @dataclass
+class GpuTime:
+    """GPU time of one model since it was last collected, in seconds."""
+
+    awake: float = 0.0  # holding its GPUs (see HOLDS_GPU)
+    busy: float = 0.0  # ... of that, with at least one request running
+    gpu: float = 0.0  # ``awake`` times the number of GPUs
+    busy_gpu: float = 0.0  # ``busy`` times the number of GPUs
+    since: float = field(default_factory=time.monotonic)  # counted up to here
+
+
+@dataclass
 class ModelRuntime:
     """A model's live state plus statistics (statistics reset when the router restarts)."""
 
@@ -78,6 +89,35 @@ class ModelRuntime:
     waits: int = 0  # requests that had to wait for a wake or a swap
     wait_total_s: float = 0.0
     wait_max_s: float = 0.0
+    gpu_time: GpuTime = field(default_factory=GpuTime)  # keep this field last
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Set an attribute, counting GPU time first when it is about to change."""
+        # GPU time depends on these two. Counting it here, just before either changes, means no
+        # place that changes them can forget to. (Not while the object is still being built.)
+        if name in ("state", "inflight") and "gpu_time" in self.__dict__:
+            self.count_gpu_time()
+        super().__setattr__(name, value)
+
+    def count_gpu_time(self) -> None:
+        """Add the time since the last count, as the model has been all along since then."""
+        meter, now = self.gpu_time, time.monotonic()
+        elapsed, meter.since = now - meter.since, now
+        if self.state not in HOLDS_GPU:
+            return
+        gpus = len(self.spec.gpus)
+        meter.awake += elapsed
+        meter.gpu += elapsed * gpus
+        if self.inflight:
+            meter.busy += elapsed
+            meter.busy_gpu += elapsed * gpus
+
+    def take_gpu_time(self) -> GpuTime:
+        """The GPU time counted up to now; counting starts again from zero."""
+        self.count_gpu_time()
+        taken = self.gpu_time
+        self.gpu_time = GpuTime(since=taken.since)
+        return taken
 
     @property
     def shown_state(self) -> str:

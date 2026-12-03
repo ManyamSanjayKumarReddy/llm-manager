@@ -145,6 +145,24 @@ class UsageDaily(Model):
         unique_together: ClassVar = [("day", "api_key_id", "model")]
 
 
+class GpuTimeDaily(Model):
+    """GPU time per day and model. Outlives the request log."""
+
+    id = fields.BigIntField(primary_key=True)
+    day = fields.DateField(db_index=True)  # UTC
+    model = fields.CharField(max_length=100)
+    awake_ms = fields.BigIntField(default=0)  # holding its GPUs
+    busy_ms = fields.BigIntField(default=0)  # ... with a request running
+    gpu_ms = fields.BigIntField(default=0)  # awake, times the number of GPUs
+    busy_gpu_ms = fields.BigIntField(default=0)
+
+    class Meta:
+        """Table options."""
+
+        table = "gpu_time_daily"
+        unique_together: ClassVar = [("day", "model")]
+
+
 class Event(Model):
     """A wake/sleep/failure event of the router."""
 

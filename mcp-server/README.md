@@ -63,7 +63,7 @@ claude mcp add wakeful \
 | `list_servers` | servers, whether their agent is connected, when they last passed Verify |
 | `check_server` | what would stop models running on a server, and how to fix it (records nothing) |
 | `get_server_load` | GPU memory, RAM, disk and load of a server right now |
-| `get_usage` | requests and tokens by day, API key label and model |
+| `get_usage` | requests and tokens by day, API key label and model; GPU time per model |
 | `get_model_stats` | requests, errors, latency, queue wait, time to first token and tokens/sec per model |
 | `list_events` | wakes, sleeps, swaps and failures |
 | `list_requirements` | what a GPU server needs |

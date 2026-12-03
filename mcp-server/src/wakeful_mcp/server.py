@@ -92,7 +92,7 @@ def build_server(api: Reader) -> MCPServer:
 
     @server.tool(annotations=_READ_ONLY)
     async def get_usage(days: Days = 7) -> dict[str, Any]:
-        """Requests and tokens by day, by API key label and by model."""
+        """Requests and tokens by day, by API key label and by model, and GPU time per model."""
         result: dict[str, Any] = await read("usage", {"days": days})
         return result
 

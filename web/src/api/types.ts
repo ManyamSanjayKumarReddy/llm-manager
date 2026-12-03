@@ -298,7 +298,30 @@ export interface UsageKey extends UsageTotals {
   last_used_at: string | null;
 }
 
+/** GPU seconds: how long models held GPUs, times the number of GPUs. */
+export interface GpuUse {
+  gpu_s: number;
+  busy_gpu_s: number;
+}
+
+export interface GpuDay extends GpuUse {
+  day: string;
+}
+
+export interface GpuModel extends GpuUse {
+  model: string;
+  /** Wall clock time it held its GPUs, and how much of that with a request running. */
+  awake_s: number;
+  busy_s: number;
+}
+
+export interface GpuUsage extends GpuUse {
+  daily: GpuDay[];
+  models: GpuModel[];
+}
+
 export interface Usage {
+  gpu: GpuUsage;
   days: number;
   totals: UsageTotals;
   daily: UsageDay[];

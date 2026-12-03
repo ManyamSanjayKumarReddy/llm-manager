@@ -38,6 +38,11 @@ describe("Usage screen", () => {
       { model: "gpt-oss-20b", ...totals(12, 8500, 2800, 1) },
       { model: "qwen3-vl-8b", ...totals(2, 500, 200) },
     ],
+    gpu: {
+      gpu_s: 7500, busy_gpu_s: 1500,
+      daily: [{ day: "2026-11-12", gpu_s: 300, busy_gpu_s: 60 }, { day: "2026-11-13", gpu_s: 7200, busy_gpu_s: 1440 }],
+      models: [{ model: "qwen3-vl-8b", awake_s: 3750, busy_s: 750, gpu_s: 7500, busy_gpu_s: 1500 }],
+    },
   };
 
   beforeEach(() => {
@@ -71,6 +76,20 @@ describe("Usage screen", () => {
     // the chart is readable without a mouse
     expect(screen.getByRole("button", { name: "Nov 13: 10,500 tokens, 10 requests" })).toBeInTheDocument();
     expect(screen.getByText("Show as a table")).toBeInTheDocument();
+  });
+
+  it("shows how much GPU time each model took", async () => {
+    mockApi({
+      "GET /api/auth/me": () => ({ body: admin }),
+      "GET /api/status": () => ({ body: status }),
+      "GET /api/usage": () => ({ body: usage }),
+    });
+    render(<App />);
+    const section = (await screen.findByRole("heading", { name: "GPU time" })).closest("section") as HTMLElement;
+    expect(within(section).getByText("Busy share", { selector: "span" }).previousSibling).toHaveTextContent("20%");
+    const [row] = within(section).getAllByRole("row").slice(1);
+    expect([...(row as HTMLElement).querySelectorAll("td")].map((c) => c.textContent)).toEqual(["qwen3-vl-8b", "2h 5m", "1h 2m", "12m 30s", "20%"]);
+    expect(within(section).getByRole("button", { name: "Nov 13: 2h 0m GPU time, 24m 0s serving requests" })).toBeInTheDocument();
   });
 
   it("hides revoked keys from the key table on request", async () => {
@@ -116,7 +135,7 @@ describe("Usage screen", () => {
     mockApi({
       "GET /api/auth/me": () => ({ body: admin }),
       "GET /api/status": () => ({ body: status }),
-      "GET /api/usage": () => ({ body: { days: 30, totals: totals(0, 0, 0), daily: [day("2026-11-13", totals(0, 0, 0))], keys: [], models: [] } }),
+      "GET /api/usage": () => ({ body: { days: 30, totals: totals(0, 0, 0), daily: [day("2026-11-13", totals(0, 0, 0))], keys: [], models: [], gpu: { gpu_s: 0, busy_gpu_s: 0, daily: [], models: [] } } }),
     });
     render(<App />);
     expect(await screen.findByText("No requests in this period")).toBeInTheDocument();

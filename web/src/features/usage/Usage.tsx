@@ -8,6 +8,7 @@ import { Alert, Empty, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
 import { useHideRevoked } from "../../hooks/useHideRevoked";
 import { ago, compact, exact } from "../../lib/format";
+import { GpuTime } from "./GpuTime";
 import { DailyChart, Legend } from "./UsageChart";
 
 const RANGES: readonly (readonly [number, string])[] = [
@@ -33,7 +34,7 @@ export function Usage() {
   return (
     <div className="page">
       <PageHead eyebrow="Tokens" title="Usage">
-        Which API key uses how many tokens, on which model, day by day. Days are UTC. Tokens are the counts vLLM reports for each request.
+        Which API key uses how many tokens, on which model, day by day, and how much GPU time each model took. Days are UTC. Tokens are the counts vLLM reports for each request.
       </PageHead>
 
       <div className="range-row">
@@ -76,6 +77,10 @@ export function Usage() {
               </section>
             </div>
           )}
+
+          <div>
+            <GpuTime gpu={data.gpu} />
+          </div>
 
           <div>
             <section className="surface stack">

@@ -11,6 +11,7 @@ from tortoise import Tortoise
 from tortoise.exceptions import BaseORMException
 
 from llm_manager.db.models import Event, RequestLog
+from llm_manager.engine.states import GpuTime
 from llm_manager.schemas.status import EventOut
 
 log = logging.getLogger(__name__)
@@ -33,6 +34,35 @@ class RequestRecord:
     completion_tokens: int = 0
     ttft_ms: int | None = None  # streams only: from sending it to the model to its first output
     gen_ms: int | None = None  # streams only: from the first output to the last
+
+
+@dataclass(frozen=True)
+class GpuTimeRecord:
+    """GPU time one model used over a short stretch (see ``GpuTime``)."""
+
+    model: str
+    used: GpuTime
+
+
+_UPSERT_GPU_SQL = """
+INSERT INTO gpu_time_daily (day, model, awake_ms, busy_ms, gpu_ms, busy_gpu_ms)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (day, model) DO UPDATE SET
+    awake_ms = gpu_time_daily.awake_ms + EXCLUDED.awake_ms,
+    busy_ms = gpu_time_daily.busy_ms + EXCLUDED.busy_ms,
+    gpu_ms = gpu_time_daily.gpu_ms + EXCLUDED.gpu_ms,
+    busy_gpu_ms = gpu_time_daily.busy_gpu_ms + EXCLUDED.busy_gpu_ms
+"""
+
+
+async def _add_gpu_time(records: list[GpuTimeRecord]) -> None:
+    """Add GPU time to the per-day, per-model totals."""
+    today = datetime.now(UTC).date()
+    connection = Tortoise.get_connection("default")
+    for r in records:
+        u = r.used
+        ms = [round(seconds * 1000) for seconds in (u.awake, u.busy, u.gpu, u.busy_gpu)]
+        await connection.execute_query(_UPSERT_GPU_SQL, [today, r.model, *ms])
 
 
 _UPSERT_DAILY_SQL = """
@@ -65,6 +95,9 @@ async def _add_to_daily_totals(records: list[RequestRecord]) -> None:
         )
 
 
+_Item = RequestRecord | EventOut | GpuTimeRecord
+
+
 class Recorder:
     """Queues records in memory and writes them to the database in batches.
 
@@ -73,7 +106,7 @@ class Recorder:
     """
 
     def __init__(self) -> None:
-        self._queue: asyncio.Queue[RequestRecord | EventOut] = asyncio.Queue(maxsize=_QUEUE_SIZE)
+        self._queue: asyncio.Queue[_Item] = asyncio.Queue(maxsize=_QUEUE_SIZE)
         self.dropped = 0
 
     def record_request(self, record: RequestRecord) -> None:
@@ -84,7 +117,11 @@ class Recorder:
         """Queue a router event. Never blocks."""
         self._put(event)
 
-    def _put(self, item: RequestRecord | EventOut) -> None:
+    def record_gpu_time(self, model: str, used: GpuTime) -> None:
+        """Queue GPU time a model used. Never blocks."""
+        self._put(GpuTimeRecord(model, used))
+
+    def _put(self, item: _Item) -> None:
         try:
             self._queue.put_nowait(item)
         except asyncio.QueueFull:
@@ -99,7 +136,7 @@ class Recorder:
                     batch.append(self._queue.get_nowait())
                 await self._write(batch)
         finally:
-            leftovers: list[RequestRecord | EventOut] = []
+            leftovers: list[_Item] = []
             while not self._queue.empty():
                 leftovers.append(self._queue.get_nowait())
             if leftovers:
@@ -107,7 +144,7 @@ class Recorder:
                     await self._write(leftovers)
 
     @staticmethod
-    async def _write(batch: list[RequestRecord | EventOut]) -> None:
+    async def _write(batch: list[_Item]) -> None:
         requests = [
             RequestLog(
                 model=r.model,
@@ -134,5 +171,6 @@ class Recorder:
                 await _add_to_daily_totals([r for r in batch if isinstance(r, RequestRecord)])
             if events:
                 await Event.bulk_create(events)
+            await _add_gpu_time([r for r in batch if isinstance(r, GpuTimeRecord)])
         except BaseORMException:
             log.exception("could not persist %d records", len(batch))

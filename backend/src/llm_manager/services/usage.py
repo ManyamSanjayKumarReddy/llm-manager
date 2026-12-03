@@ -1,4 +1,4 @@
-"""Token and request usage, read from the per-day totals."""
+"""Token, request and GPU time usage, read from the per-day totals."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -9,6 +9,9 @@ from tortoise import Tortoise
 from llm_manager.core.errors import NotFoundError
 from llm_manager.db.models import ApiKey
 from llm_manager.schemas.usage import (
+    GpuDay,
+    GpuModel,
+    GpuUsage,
     UsageDay,
     UsageKey,
     UsageKeyOut,
@@ -44,6 +47,25 @@ WHERE ($2::uuid IS NULL OR k.id = $2::uuid)
 GROUP BY k.id
 ORDER BY SUM(u.prompt_tokens + u.completion_tokens) DESC NULLS LAST, k.label
 """  # noqa: S608
+_GPU_DAILY_SQL = """
+SELECT day, SUM(gpu_ms) AS gpu_ms, SUM(busy_gpu_ms) AS busy_gpu_ms
+FROM gpu_time_daily
+WHERE day >= $1
+GROUP BY day
+"""
+_GPU_MODELS_SQL = """
+SELECT model, SUM(awake_ms) AS awake_ms, SUM(busy_ms) AS busy_ms,
+       SUM(gpu_ms) AS gpu_ms, SUM(busy_gpu_ms) AS busy_gpu_ms
+FROM gpu_time_daily
+WHERE day >= $1
+GROUP BY model
+ORDER BY SUM(gpu_ms) DESC, model
+"""
+
+
+def _seconds(row: dict[str, Any], *names: str) -> dict[str, float]:
+    """``{"gpu_s": ...}`` from the row's ``gpu_ms`` (and so on); 0 for a missing row."""
+    return {f"{name}_s": int(row.get(f"{name}_ms") or 0) / 1000 for name in names}
 
 
 def _numbers(row: dict[str, Any]) -> dict[str, int]:
@@ -102,8 +124,27 @@ class UsageService:
             for r in rows
         ]
 
+    async def _gpu(self, days: int) -> GpuUsage:
+        start = self._start(days)
+        connection = Tortoise.get_connection("default")
+        found = {r["day"]: r for r in await connection.execute_query_dict(_GPU_DAILY_SQL, [start])}
+        daily = [
+            GpuDay(day=day, **_seconds(found.get(day, {}), "gpu", "busy_gpu"))
+            for day in (start + timedelta(days=i) for i in range(days))
+        ]
+        models = [
+            GpuModel(model=r["model"], **_seconds(r, "awake", "busy", "gpu", "busy_gpu"))
+            for r in await connection.execute_query_dict(_GPU_MODELS_SQL, [start])
+        ]
+        return GpuUsage(
+            gpu_s=sum(d.gpu_s for d in daily),
+            busy_gpu_s=sum(d.busy_gpu_s for d in daily),
+            daily=daily,
+            models=models,
+        )
+
     async def overview(self, days: int) -> UsageOut:
-        """Totals, a per-day series, and usage per key and per model over the last ``days``."""
+        """Totals, a per-day series, usage per key and model, and GPU time over ``days`` days."""
         daily = await self._daily(days, None)
         start = self._start(days)
         totals = UsageTotals(
@@ -124,6 +165,7 @@ class UsageService:
             daily=daily,
             keys=await self._keys(start, None),
             models=await self._models(start, None),
+            gpu=await self._gpu(days),
         )
 
     async def for_key(self, key_id: UUID, days: int) -> UsageKeyOut:

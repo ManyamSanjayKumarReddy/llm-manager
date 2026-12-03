@@ -51,6 +51,7 @@ from llm_manager.services.tunnel import Hub, TunnelRouter
 _CONNECT_TIMEOUT_S = 5.0
 _WRITE_TIMEOUT_S = 30.0
 _LEADER_CHECK_S = 5.0  # the leader checks it still has the lock; the others try to take it
+_GPU_TIME_EVERY_S = 30.0  # how often the GPU time of the models is written down
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +64,14 @@ async def _run_manager(manager: Manager) -> None:
         # Requests are released either way; the reaper re-adopts containers it can reach later.
         log.exception("startup check failed")
     await manager.run_reaper()
+
+
+async def _collect_gpu_time(manager: Manager) -> None:
+    """Write down the models' GPU time every so often, until cancelled."""
+    manager.discard_gpu_time()
+    while True:
+        await asyncio.sleep(_GPU_TIME_EVERY_S)
+        manager.collect_gpu_time()
 
 
 def create_app(
@@ -133,6 +142,7 @@ def create_app(
             container.manager.diagnose = container.containers.diagnose
             container.manager.restart_container = container.containers.restart_for_model
             container.manager.event_sink = container.recorder.record_event
+            container.manager.gpu_time_sink = container.recorder.record_gpu_time
 
             background = [
                 asyncio.create_task(container.recorder.run(), name="recorder"),
@@ -150,6 +160,8 @@ def create_app(
                     container.manager, tunnels, allow_private=settings.alert_webhook_allow_private
                 )
                 running.append(asyncio.create_task(watcher.run(), name="alerts"))
+                meter = _collect_gpu_time(container.manager)
+                running.append(asyncio.create_task(meter, name="gpu-time"))
 
             async def step_down() -> None:
                 for task in running:
@@ -166,6 +178,7 @@ def create_app(
                         if leadership.held:
                             if not await leadership.still_held():
                                 log.error("Wakeful lost its database lock: stopping here")
+                                container.manager.collect_gpu_time()
                                 await step_down()
                         elif await leadership.try_acquire():
                             log.warning("Wakeful took over: this process now runs it")
@@ -187,6 +200,8 @@ def create_app(
             try:
                 yield
             finally:
+                if running:  # leading: the last stretch, before the recorder writes its last
+                    container.manager.collect_gpu_time()
                 for task in background:
                     task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

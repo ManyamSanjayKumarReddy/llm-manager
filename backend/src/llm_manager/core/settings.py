@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # Data retention
     retention_days: int = Field(30, ge=1, description="request log and event history")
     audit_retention_days: int = Field(365, ge=30)
-    usage_retention_days: int = Field(730, ge=30, description="daily token and request totals")
+    usage_retention_days: int = Field(730, ge=30, description="daily usage totals, GPU time too")
 
     # The agent that clients install on their GPU servers (see /install-agent.sh)
     agent_docker_image: str = Field(

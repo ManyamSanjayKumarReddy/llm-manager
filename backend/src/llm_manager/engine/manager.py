@@ -41,7 +41,7 @@ from llm_manager.core.errors import (
 )
 from llm_manager.core.models_config import EngineConfig, ModelSpec
 from llm_manager.engine.backend import BackendError, VllmBackend
-from llm_manager.engine.states import HOLDS_GPU, Diagnosis, ModelRuntime, State
+from llm_manager.engine.states import HOLDS_GPU, Diagnosis, GpuTime, ModelRuntime, State
 from llm_manager.schemas.status import (
     EventOut,
     GpuHolder,
@@ -122,6 +122,7 @@ class Manager:
         self.started_at = time.time()
         self.events: deque[EventOut] = deque(maxlen=_EVENT_HISTORY)  # newest last
         self.event_sink: Callable[[EventOut], None] | None = None  # persists events
+        self.gpu_time_sink: Callable[[str, GpuTime], None] | None = None  # persists GPU time
         # Restarts a model's container; True when the request went out, False when its agent is not
         # connected (nothing was tried, so no attempt is used up). Raises when the container is
         # gone.
@@ -138,6 +139,25 @@ class Manager:
             if model.served_name == name:
                 return model
         raise UnknownModelError(name)
+
+    def collect_gpu_time(self) -> None:
+        """Hand the GPU time each model used since the last call to ``gpu_time_sink``."""
+        for model in self.models.values():
+            self._report_gpu_time(model)
+
+    def discard_gpu_time(self) -> None:
+        """Start counting afresh: what came before is not this process's to report."""
+        for model in self.models.values():
+            model.take_gpu_time()
+
+    def _report_gpu_time(self, model: ModelRuntime) -> None:
+        used = model.take_gpu_time()
+        if used.awake <= 0 or self.gpu_time_sink is None:
+            return
+        try:
+            self.gpu_time_sink(model.name, used)
+        except Exception:
+            log.exception("GPU time sink failed")
 
     def note(self, kind: str, detail: str, model: str | None = None) -> None:
         """Put an event in the history (used by the alert watcher)."""
@@ -629,6 +649,7 @@ class Manager:
         async with self._cond:
             model = self._get(name)
             self._require_idle(model, "remove it")
+            self._report_gpu_time(model)  # what it used until now stays on record
             del self.models[name]
             self._cond.notify_all()
         self._event(model, "removed")

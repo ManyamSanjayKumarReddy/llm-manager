@@ -10,6 +10,8 @@
 .legend .swatch { width: 10px; height: 10px; border-radius: 3px; }
 .swatch.prompt, .seg.prompt { background: var(--series-prompt); }
 .swatch.completion, .seg.completion { background: var(--series-completion); }
+.swatch.busy, .seg.busy { background: var(--series-prompt); }
+.swatch.idle, .seg.idle { background: rgba(255, 255, 255, 0.2); }
 
 .readout { min-height: 22px; font: 13px var(--font-mono); color: var(--dim); }
 .readout strong { color: var(--bone); font-weight: 600; }

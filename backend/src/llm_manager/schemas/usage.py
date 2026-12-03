@@ -38,6 +38,34 @@ class UsageKey(UsageTotals):
     last_used_at: datetime | None
 
 
+class GpuUse(ResponseSchema):
+    """GPU seconds: how long models held GPUs, times the number of GPUs."""
+
+    gpu_s: float
+    busy_gpu_s: float  # ... of that, with a request running
+
+
+class GpuDay(GpuUse):
+    """One UTC day (days without GPU time are included, with zeros)."""
+
+    day: date
+
+
+class GpuModel(GpuUse):
+    """GPU time of one model."""
+
+    model: str
+    awake_s: float  # wall clock time it held its GPUs
+    busy_s: float  # ... of that, with a request running
+
+
+class GpuUsage(GpuUse):
+    """GPU time of all models. Sleeping models hold no GPU time."""
+
+    daily: list[GpuDay]
+    models: list[GpuModel]
+
+
 class UsageOut(ResponseSchema):
     """Everything on the Usage page."""
 
@@ -46,6 +74,7 @@ class UsageOut(ResponseSchema):
     daily: list[UsageDay]
     keys: list[UsageKey]
     models: list[UsageModel]
+    gpu: GpuUsage
 
 
 class UsageKeyOut(ResponseSchema):
