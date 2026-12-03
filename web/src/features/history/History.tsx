@@ -57,7 +57,7 @@ export function History() {
               <table className="cards">
                 <thead>
                   <tr>
-                    <th>Model</th><th>Requests</th><th>Errors</th><th>Median</th><th>p95</th><th className="r">Avg queue wait</th>
+                    <th>Model</th><th>Requests</th><th>Errors</th><th>First token</th><th>Tokens/s</th><th>Median</th><th>p95</th><th className="r">Avg queue wait</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -66,6 +66,9 @@ export function History() {
               </table>
             </div>
           )}
+          {models.total > 0 ? (
+            <p className="hint dim">First token and tokens per second are measured on streamed requests only. First token includes any wait for the model to wake; &ldquo;model&rdquo; is the model&rsquo;s own part. Both are medians.</p>
+          ) : null}
           <Pagination page={models.page} pages={models.pages} total={models.total} pageSize={models.pageSize} noun="models" onPage={models.setPage} onPageSize={models.setPageSize} />
         </section>
       </div>
@@ -134,6 +137,13 @@ function Row({ row, slowest, busiest }: { row: ModelStats; slowest: number; busi
       <td data-label="Errors">
         <span className={errorRate > 5 ? "pill bad" : "dim"}>{row.errors}{row.errors ? ` · ${errorRate.toFixed(1)}%` : ""}</span>
       </td>
+      <td data-label="First token" className="num">
+        <div className="two-line">
+          <span>{millis(row.p50_ttft_ms)}</span>
+          {row.timed_requests > 0 ? <small className="dim">model {millis(row.p50_model_ttft_ms)} · p95 {millis(row.p95_ttft_ms)}</small> : null}
+        </div>
+      </td>
+      <td data-label="Tokens/s" className="num">{row.tokens_per_s == null ? "–" : Math.round(row.tokens_per_s)}</td>
       <td data-label="Median" className="num">{millis(row.p50_ms)}</td>
       <td data-label="p95">
         <div className="meter">

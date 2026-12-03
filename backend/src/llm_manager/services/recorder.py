@@ -31,6 +31,8 @@ class RequestRecord:
     queue_wait_ms: int
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    ttft_ms: int | None = None  # streams only: from sending it to the model to its first output
+    gen_ms: int | None = None  # streams only: from the first output to the last
 
 
 _UPSERT_DAILY_SQL = """
@@ -115,6 +117,8 @@ class Recorder:
                 queue_wait_ms=r.queue_wait_ms,
                 prompt_tokens=r.prompt_tokens,
                 completion_tokens=r.completion_tokens,
+                ttft_ms=r.ttft_ms,
+                gen_ms=r.gen_ms,
             )
             for r in batch
             if isinstance(r, RequestRecord)

@@ -50,7 +50,7 @@ export function page<T>(items: T[], query: URLSearchParams, total = items.length
   return { items, total, page: current, page_size, pages: Math.max(1, Math.ceil(total / page_size)) };
 }
 
-export const stats = [{ model: "gpt-oss-20b", requests: 7, errors: 1, p50_ms: 1200, p95_ms: 1500, avg_queue_wait_ms: 900 }];
+export const stats = [{ model: "gpt-oss-20b", requests: 7, errors: 1, p50_ms: 1200, p95_ms: 1500, avg_queue_wait_ms: 900, timed_requests: 5, p50_ttft_ms: 2100, p95_ttft_ms: 2400, p50_model_ttft_ms: 180, tokens_per_s: 63.4 }];
 
 /** Go to a page from the side navigation. */
 export async function openPage(user: { click: (el: Element) => Promise<void> }, name: string): Promise<void> {

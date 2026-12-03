@@ -1,6 +1,7 @@
 """Token usage: read from what passes through, added up per day, key and model."""
 
 import httpx
+import pytest
 
 from llm_manager.core.usage import JsonTail, SseUsage, usage_from_json_tail, wants_stream_usage
 from tests.conftest import Stack, StackFactory, eventually
@@ -221,6 +222,34 @@ async def test_streams_are_counted_and_the_client_sees_no_extra_event(
     totals = (await client.get("/api/usage")).json()["totals"]
     assert totals["prompt_tokens"] == 2 * USAGE["prompt_tokens"]
     assert totals["completion_tokens"] == 2 * USAGE["completion_tokens"]
+
+
+def test_a_stream_is_timed_from_its_first_to_its_last_generated_piece(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [100.0]
+    monkeypatch.setattr("llm_manager.core.usage.time.monotonic", lambda: now[0])
+    events = SseUsage(strip=True)
+
+    def at(second: float, payload: bytes) -> None:
+        now[0] = second
+        events.feed(b"data: " + payload + b"\n\n")
+
+    at(100.1, b'{"choices": [{"delta": {"role": "assistant", "content": ""}}]}')  # nothing yet
+    assert events.timing(100.0) == (None, None)
+    at(100.25, b'{"choices": [{"delta": {"reasoning_content": "hm"}}]}')
+    at(100.5, b'{"choices": [{"delta": {"content": "hi"}}]}')
+    at(100.75, b'{"choices": [{"delta": {"tool_calls": [{"index": 0}]}}]}')
+    at(101.5, b'{"choices": [{"delta": {}, "finish_reason": "stop"}]}')
+    at(102.0, b'{"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 3}}')
+    assert events.timing(100.0) == (250, 500)
+
+
+def test_a_text_completion_stream_is_timed_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("llm_manager.core.usage.time.monotonic", lambda: 10.5)
+    events = SseUsage(strip=False)
+    events.feed(b'data: {"choices": [{"text": "hi"}]}\n\n')
+    assert events.timing(10.0) == (500, 0)
 
 
 async def test_only_admins_see_usage(make_stack: StackFactory) -> None:

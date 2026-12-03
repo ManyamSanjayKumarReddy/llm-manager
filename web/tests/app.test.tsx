@@ -137,6 +137,9 @@ describe("history", () => {
     const row = (await screen.findByRole("cell", { name: "gpt-oss-20b" })).closest("tr") as HTMLElement;
     expect(within(row).getByText("1.2 s")).toBeInTheDocument();
     expect(within(row).getByText("1.5 s")).toBeInTheDocument();
+    expect(within(row).getByText("2.1 s")).toBeInTheDocument(); // first token, as the client waited
+    expect(within(row).getByText("model 180 ms · p95 2.4 s")).toBeInTheDocument();
+    expect(within(row).getByText("63")).toBeInTheDocument(); // tokens per second
     expect(within(row).getByText(/1 · 14\.3%/)).toBeInTheDocument();
   });
 });

@@ -98,7 +98,7 @@ def build_server(api: Reader) -> MCPServer:
 
     @server.tool(annotations=_READ_ONLY)
     async def get_model_stats(hours: Hours = 24) -> dict[str, Any]:
-        """Requests, errors, latency and queue wait per model."""
+        """Requests, errors, latency, queue wait, time to first token and tokens/sec per model."""
         result: dict[str, Any] = await read("stats", {"hours": hours, "page_size": _PAGE})
         return result
 

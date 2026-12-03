@@ -127,6 +127,8 @@ class _Call:
         self.buffered = buffered  # a stream that cannot be carried on: hold it back until complete
         self.started = time.monotonic()
         self.queue_wait_ms = 0
+        self.sent_at = self.started  # when the latest attempt went to the model
+        self.restarted = False  # the answer is made of more than one attempt: it cannot be timed
         self.held = asyncio.Event()  # set when the request was first stopped and waits to run again
         self._released = True  # no slot yet
         self._recorded = False
@@ -137,7 +139,12 @@ class _Call:
             self._released = True
             self.manager.release(self.model, aborted=aborted)
 
-    def record(self, status_code: int | None, usage: TokenUsage | None = None) -> None:
+    def record(
+        self,
+        status_code: int | None,
+        usage: TokenUsage | None = None,
+        timing: tuple[int | None, int | None] = (None, None),
+    ) -> None:
         """Log the request (once)."""
         if self._recorded:
             return
@@ -151,15 +158,22 @@ class _Call:
                 queue_wait_ms=self.queue_wait_ms,
                 prompt_tokens=usage.prompt_tokens if usage else 0,
                 completion_tokens=usage.completion_tokens if usage else 0,
+                ttft_ms=timing[0],
+                gen_ms=timing[1],
             )
         )
 
     def finish(
-        self, status_code: int | None, usage: TokenUsage | None = None, *, aborted: bool = False
+        self,
+        status_code: int | None,
+        usage: TokenUsage | None = None,
+        *,
+        aborted: bool = False,
+        timing: tuple[int | None, int | None] = (None, None),
     ) -> None:
         """Release the model slot and log the request, exactly once."""
         self.release(aborted=aborted)
-        self.record(status_code, usage)
+        self.record(status_code, usage, timing)
 
     async def open(self, timeout_s: float | None = None, *, count: bool = True) -> _Opened:
         """One attempt: wait for the model, send the request and wait for the first bytes.
@@ -178,6 +192,7 @@ class _Call:
             if model.spec.backend_key:
                 headers["Authorization"] = f"Bearer {model.spec.backend_key}"
             http = self.container.http
+            self.sent_at = time.monotonic()
             upstream = await stop.run(
                 http.send(
                     http.build_request(
@@ -381,6 +396,7 @@ class _Call:
                         carry.begin()
                         splitter = EventSplitter()  # a half event that never reached the client
                 if restart is not None:
+                    self.restarted = True
                     await self._close(stop, upstream)
                     self.release(aborted=True)
                     self.body = restart
@@ -450,7 +466,14 @@ class _Call:
             stop.close()
             await upstream.aclose()
             usage = events.best() if events is not None else tail.usage()
-            self.finish(final, usage, aborted=not completed)
+            timing: tuple[int | None, int | None] = (None, None)
+            # Only a stream that came from one attempt, as it was made, says how fast the model is.
+            if events is not None and final < _HTTP_ERROR and not (self.buffered or self.restarted):
+                first_ms, gen_ms = events.timing(self.sent_at)
+                # The speed needs every counted token to have gone by: not cut off, none hidden.
+                whole = completed and self.body.get("include_reasoning") is not False
+                timing = (first_ms, gen_ms if whole else None)
+            self.finish(final, usage, aborted=not completed, timing=timing)
 
 
 async def _discard(call: _Call, opened: _Opened) -> None:

@@ -15,7 +15,14 @@ SELECT model,
        COUNT(*) FILTER (WHERE status >= 400) AS errors,
        percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,
        percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95_ms,
-       AVG(queue_wait_ms) AS avg_queue_wait_ms
+       AVG(queue_wait_ms) AS avg_queue_wait_ms,
+       COUNT(ttft_ms) AS timed_requests,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY queue_wait_ms + ttft_ms) AS p50_ttft_ms,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY queue_wait_ms + ttft_ms) AS p95_ttft_ms,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms) AS p50_model_ttft_ms,
+       percentile_cont(0.5) WITHIN GROUP (
+           ORDER BY (completion_tokens - 1) * 1000.0 / NULLIF(gen_ms, 0)
+       ) FILTER (WHERE completion_tokens >= 5 AND gen_ms > 0) AS tokens_per_s
 FROM request_log
 WHERE {_WINDOW}
 GROUP BY model
@@ -44,6 +51,11 @@ class StatsService:
                 p50_ms=_round(r["p50_ms"]),
                 p95_ms=_round(r["p95_ms"]),
                 avg_queue_wait_ms=_round(r["avg_queue_wait_ms"]),
+                timed_requests=int(r["timed_requests"]),
+                p50_ttft_ms=_round(r["p50_ttft_ms"]),
+                p95_ttft_ms=_round(r["p95_ttft_ms"]),
+                p50_model_ttft_ms=_round(r["p50_model_ttft_ms"]),
+                tokens_per_s=_round(r["tokens_per_s"]),
             )
             for r in rows
         ]

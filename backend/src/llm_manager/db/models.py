@@ -116,6 +116,8 @@ class RequestLog(Model):
     queue_wait_ms = fields.IntField()
     prompt_tokens = fields.IntField(default=0)
     completion_tokens = fields.IntField(default=0)
+    ttft_ms = fields.IntField(null=True)  # streams only: model's time to first output
+    gen_ms = fields.IntField(null=True)  # streams only: first output to last
 
     class Meta:
         """Table options."""

@@ -104,7 +104,7 @@ Where it runs: one Linux host for Wakeful (Python 3.12+, PostgreSQL in Docker, a
 
 ### 4.9 Observability
 - **Overview:** live state of every model grouped by server (asleep, waking, awake, busy, starting, down with the reason), queue and running counts.
-- **History:** requests, errors, median and p95 latency, queue wait, and every wake, sleep, swap and preemption, per model and time window, including how an engine was proven idle.
+- **History:** requests, errors, time to first token and output tokens per second (measured on streamed requests), median and p95 latency, queue wait, and every wake, sleep, swap and preemption, per model and time window, including how an engine was proven idle.
 - **Usage:** requests and tokens per API key, model and day (kept two years by default).
 - **Audit:** every administrative change (who, what, from which IP), kept a year by default.
 - **Connect page:** the base URL, API key and model names a developer needs, as plain tables.

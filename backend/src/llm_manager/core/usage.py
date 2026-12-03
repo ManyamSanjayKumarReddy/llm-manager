@@ -2,16 +2,20 @@
 
 vLLM reports ``usage`` ({prompt_tokens, completion_tokens, total_tokens}) at the end of a JSON
 reply, and in a final ``data:`` event of a stream when ``stream_options.include_usage`` is set.
-Nothing here keeps prompts or answers: only the three numbers are read.
+Nothing here keeps prompts or answers: only the token numbers are read, and, for a stream, when the
+first and the last piece of output went by.
 """
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
 _TAIL_BYTES = 16 * 1024  # `usage` sits at the very end of a JSON reply
 _MAX_EVENT_BYTES = 1024 * 1024  # an SSE event larger than this is passed on without parsing
 _STREAMED_PATHS = frozenset({"chat/completions", "completions"})
+# What a chat delta carries when the model generated it (vLLM names reasoning both ways).
+_OUTPUT_KEYS = ("content", "reasoning_content", "reasoning", "tool_calls")
 
 
 @dataclass(frozen=True)
@@ -83,6 +87,23 @@ def _has_text(decoded: dict[str, Any]) -> bool:
     return isinstance(text, str) and bool(text)
 
 
+def _has_output(decoded: dict[str, Any]) -> bool:
+    """Did the model generate something here: answer text, reasoning or part of a tool call?"""
+    choices = decoded.get("choices")
+    if not isinstance(choices, list):
+        return False
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        delta = choice.get("delta")
+        if isinstance(delta, dict):
+            if any(delta.get(k) for k in _OUTPUT_KEYS):
+                return True
+        elif choice.get("text"):
+            return True
+    return False
+
+
 def wants_stream_usage(path: str, body: dict[str, Any]) -> bool | None:
     """Ask vLLM for usage on a streamed completion; say whether the client asked for it itself.
 
@@ -116,6 +137,18 @@ class SseUsage:
         self._buffer = b""
         self.usage: TokenUsage | None = None
         self.streamed = 0  # events that carried answer text (about one token each)
+        self._first_output: float | None = None  # when the first generated piece went by
+        self._last_output = 0.0
+
+    def timing(self, sent_at: float) -> tuple[int | None, int | None]:
+        """Milliseconds from ``sent_at`` to the first output, and from there to the last one.
+
+        ``sent_at`` is a ``time.monotonic()`` reading. (None, None) when nothing was generated.
+        """
+        if self._first_output is None:
+            return None, None
+        first = int((self._first_output - sent_at) * 1000)
+        return first, int((self._last_output - self._first_output) * 1000)
 
     def best(self) -> TokenUsage | None:
         """The usage vLLM reported, else an estimate for an answer that ended before it did.
@@ -165,6 +198,10 @@ class SseUsage:
                 found = _from_object(decoded.get("usage"))
             except (ValueError, AttributeError):
                 continue
+            if _has_output(decoded):
+                self._last_output = time.monotonic()
+                if self._first_output is None:
+                    self._first_output = self._last_output
             if found is not None:
                 self.usage = found
                 return True

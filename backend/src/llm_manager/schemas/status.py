@@ -90,6 +90,15 @@ class ModelStats(ResponseSchema):
     p50_ms: float | None
     p95_ms: float | None
     avg_queue_wait_ms: float | None
+    timed_requests: int = Field(description="streamed requests whose speed was measured")
+    p50_ttft_ms: float | None = Field(
+        description="median time to first token as the client saw it, waiting and waking included"
+    )
+    p95_ttft_ms: float | None
+    p50_model_ttft_ms: float | None = Field(
+        description="median time the model itself took to the first token"
+    )
+    tokens_per_s: float | None = Field(description="median output speed of one request")
 
 
 class AuditOut(ResponseSchema):

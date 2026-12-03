@@ -70,6 +70,14 @@ export interface ModelStats {
   p50_ms: number | null;
   p95_ms: number | null;
   avg_queue_wait_ms: number | null;
+  /** Streamed requests whose speed was measured; the four figures below come from these. */
+  timed_requests: number;
+  /** Time to first token as the client saw it, waiting and waking included. */
+  p50_ttft_ms: number | null;
+  p95_ttft_ms: number | null;
+  /** The model's own part of it. */
+  p50_model_ttft_ms: number | null;
+  tokens_per_s: number | null;
 }
 
 
