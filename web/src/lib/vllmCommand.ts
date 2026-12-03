@@ -41,7 +41,7 @@ export interface CommandLine {
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
 const HF_MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 /** The vLLM build whose /sleep aborts running requests (backend setting VLLM_IMAGE has the same default). */
-export const DEFAULT_VLLM_IMAGE = "mockdigilabs/vllm-openai-abortsleep-0.10.1:latest";
+export const DEFAULT_VLLM_IMAGE = "mockdigilabs/vllm-openai-abortsleep-0.10.2:latest";
 
 const TAG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 // A full image reference such as vllm-openai:v0.10.1-abortsleep (a locally built image).
@@ -59,7 +59,7 @@ export function vllmProblems(p: VllmParams): string[] {
   if (!NAME.test(p.containerName)) problems.push("Name: letters, digits, dot, dash or underscore.");
   if (!Number.isInteger(p.port) || p.port < 1024 || p.port > 65535) problems.push("Port: a number from 1024 to 65535.");
   if (p.gpus.length === 0) problems.push("Choose at least one GPU.");
-  if (!TAG.test(p.imageTag) && !IMAGE_REF.test(p.imageTag)) problems.push("vLLM image: a full image such as mockdigilabs/vllm-openai-abortsleep-0.10.1:latest, or just a tag such as v0.10.1.");
+  if (!TAG.test(p.imageTag) && !IMAGE_REF.test(p.imageTag)) problems.push("vLLM image: a full image such as mockdigilabs/vllm-openai-abortsleep-0.10.2:latest, or just a tag such as v0.10.2.");
   if (!PATH.test(p.cacheDir)) problems.push("Model cache folder: a path such as ~/.cache/huggingface (no spaces).");
   if (p.apiKey !== "" && !isSecretText(p.apiKey)) problems.push("API key: one line, no spaces, up to 512 characters.");
   if (p.hfToken !== "" && !isSecretText(p.hfToken)) problems.push("Hugging Face token: one line, no spaces.");
@@ -74,6 +74,11 @@ export function vllmProblems(p: VllmParams): string[] {
 /** The image to run: a bare tag means the official vLLM image, anything with a colon is used as given. */
 export function imageRef(imageTag: string): string {
   return imageTag.includes(":") ? imageTag : `vllm/vllm-openai:${imageTag}`;
+}
+
+/** True when the image cannot have this tool-call parser: vLLM got "openai" (gpt-oss) in 0.10.2. */
+export function parserMissing(imageTag: string, parser: string): boolean {
+  return parser === "openai" && /0\.10\.[01](?![0-9])/.test(imageRef(imageTag));
 }
 
 function isSecretText(value: string): boolean {
@@ -146,6 +151,12 @@ export function suggestName(model: string): string {
 export function servedNameFor(model: string, extraArgs: string): string {
   const match = /--served-model-name[ =]([^\s]+)/.exec(extraArgs);
   return match?.[1] ?? model;
+}
+
+/** The extra arguments with the model served under ``name`` instead of what they said before. */
+export function serveAs(extraArgs: string, name: string): string {
+  const others = extraArgs.replace(/--served-model-name[ =][^\s]+/g, "").trim().replace(/\s+/g, " ");
+  return `${others} --served-model-name ${name}`.trim();
 }
 
 /** A random API key in the usual `sk-` shape (192 bits). */

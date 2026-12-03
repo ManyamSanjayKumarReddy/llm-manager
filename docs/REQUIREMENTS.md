@@ -6,11 +6,11 @@ Wakeful's "Verify this server" checks these for you (Servers page).
 
 ## NVIDIA GPUs that nvidia-smi can read
 
-Wakeful has been tested on Ada (RTX 4090) and Blackwell (RTX 5060 Ti, RTX PRO 4500) GPUs. The number of GPUs you register for the server should match what the machine has.
+Wakeful has been tested on Ada (RTX 4090, L4) and Blackwell (RTX 5060 Ti, RTX PRO 4500) GPUs. The number of GPUs you register for the server should match what the machine has.
 
 ## NVIDIA driver 570 or newer
 
-The vLLM image Wakeful starts (v0.10.1, CUDA 12.8) was tested with driver 570. An older driver may fail with a CUDA error when a model starts. A newer vLLM than v0.10.1 needs a newer CUDA and so a newer driver than 570.
+The vLLM image Wakeful starts (v0.10.2) is built on CUDA 12.8, which driver 570 supports. It was tested with driver 580, and the earlier v0.10.1 image with 570. An older driver may fail with a CUDA error when a model starts. vLLM 0.17 and newer do not run on driver 570.
 
 ## Docker, with the NVIDIA container runtime
 

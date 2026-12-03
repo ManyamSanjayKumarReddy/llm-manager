@@ -54,7 +54,7 @@ export function AgentDialog({ server, onClose, onChanged }: Props) {
         <input className="input" type="url" required placeholder="https://gpu-box.example.com/agent" spellCheck={false} autoCapitalize="none" autoComplete="off" value={url} onChange={(e) => { setUrl(e.target.value); }} />
       </Field>
       <Field label={hasAgent ? "Replace the token" : "Token"}>
-        <input className="input" type="password" autoComplete="off" spellCheck={false} minLength={32} placeholder={hasAgent ? "Leave empty to keep the current token" : "The AGENT_TOKEN set on that machine"} value={token} onChange={(e) => { setToken(e.target.value.trim()); }} />
+        <input className="input" type="password" autoComplete="new-password" spellCheck={false} minLength={32} placeholder={hasAgent ? "Leave empty to keep the current token" : "The AGENT_TOKEN set on that machine"} value={token} onChange={(e) => { setToken(e.target.value.trim()); }} />
       </Field>
       <p className="hint dim">The token is stored so Wakeful can call the agent, and is never shown again. Use https; plain http is only accepted for localhost.</p>
       {confirming ? (

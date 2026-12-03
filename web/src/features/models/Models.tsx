@@ -107,7 +107,7 @@ function Row({ model: m, onOpen }: { model: ManagedModel; onOpen: () => void }) 
       </td>
       <td data-label="State">
         <Pill>{m.state}</Pill>
-        {m.detail && (m.state === "down" || m.state === "starting") ? <span className={`model-note ${m.state}`}>{m.detail}</span> : null}
+        {m.detail && (m.state === "down" || m.state === "starting") ? <span className={`model-note ${m.state}`} title={m.detail}><span className="note-text">{m.detail}</span></span> : null}
       </td>
       <td data-label="Server · GPUs"><span className="dim">{m.server}</span> {m.gpus.map((g) => <span key={g} className="gpu-chip">GPU {g}</span>)}</td>
       <td data-label="Priority" className="num">{m.priority === 0 ? <span className="dim">Normal</span> : <span className="prio">{m.priority}</span>}</td>

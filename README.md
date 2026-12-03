@@ -16,7 +16,18 @@ browser ──(sign-in)───┘        └─ PostgreSQL (Docker)
 | `web/` | Dashboard and landing page: React + TypeScript + Vite (built to `web/dist`, served by the backend) |
 | `agent/` | Optional small service for a GPU server: lets the dashboard start, stop, create and remove its vLLM containers and show its GPU, RAM and disk (see `agent/README.md`) |
 | `mcp-server/` | The read-only MCP tools: used by the backend at `/api/mcp`, and runnable as a local program |
-| `scripts/` | `make-cert.sh` (self-signed certificate), `bootstrap.sh` (start model containers one at a time), `vllm-abort-sleep/` (build a vLLM 0.10.1 image whose `/sleep` aborts running requests, see Scheduling) |
+| `scripts/` | `make-cert.sh` (self-signed certificate), `bootstrap.sh` (start model containers one at a time), `vllm-abort-sleep/` (build a vLLM 0.10.2 image whose `/sleep` aborts running requests, see Scheduling) |
+
+## gpt-oss
+
+The Add model form handles these for you (`web/src/lib/gptOss.ts`); they matter when you write the command yourself.
+
+- **Image:** tool calling (`--tool-call-parser openai`) needs vLLM 0.10.2 or newer.
+- **Second copy:** vLLM also downloads `original/model.safetensors` (13.8 GB for gpt-oss-20b) and never uses it. Add
+  `--ignore-patterns original/model.safetensors`.
+- **GPUs of 24 GB or less:** vLLM 0.10.x prepares 83 CUDA graphs for gpt-oss and runs out of memory while loading.
+  Use `--max-model-len 16384 --gpu-memory-utilization 0.85 --cuda-graph-sizes 1 2 4 8` (tested on a 22 GB NVIDIA L4).
+- **Tool calls:** on vLLM 0.10.2 a reply that calls a tool also repeats the arguments in `content`. Read `tool_calls` first.
 
 ## Scheduling
 
@@ -34,7 +45,7 @@ browser ──(sign-in)───┘        └─ PostgreSQL (Docker)
 - **Preemption (off by default):** a running request is normally never stopped. With stopping switched on (for example after 30 s), a request that has
   waited 30 s for a model with a **lower** priority stops that model's running requests (they get `503` + `Retry-After`;
   streams end with an error event) and takes the GPU. Equal or higher priorities are never stopped. Keep it below the queue timeout.
-  **Use vLLM 0.17 or newer for models that may be stopped** (or the 0.10.1 image built by `scripts/vllm-abort-sleep`, for servers whose NVIDIA driver is too old for the 0.17+ images): from 0.17 `/sleep` aborts running requests itself. Older versions free the GPU
+  **Use vLLM 0.17 or newer for models that may be stopped** (or the 0.10.2 image built by `scripts/vllm-abort-sleep`, for servers whose NVIDIA driver is too old for the 0.17+ images): from 0.17 `/sleep` aborts running requests itself. Older versions free the GPU
   under a request that has not been dropped yet and the engine crashes, so Wakeful then only stops a request if it can prove afterwards that the engine is idle:
   the stopped model is put to sleep only once vLLM has provably stopped working on the cancelled request (its token counters stand still
   for 2 s; without usable counters, a 3 s pause). If it is still generating after 20 s it is left awake and the waiting request gets a `503` to retry,

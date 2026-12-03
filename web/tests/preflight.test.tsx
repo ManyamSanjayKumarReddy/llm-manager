@@ -43,6 +43,37 @@ describe("Add model: the server check", () => {
     await waitFor(() => { expect(within(dialog).queryByLabelText("Server check")).not.toBeInTheDocument(); });
   });
 
+  it("says beside the switched-off button why the container cannot be created", async () => {
+    let leftover = true;
+    mockApi({
+      "GET /api/auth/me": () => ({ body: { username: "root", role: "admin", csrf_token: "c" } }),
+      "GET /api/status": () => ({ body: status }),
+      "GET /api/servers": () => ({ body: [{ ...server, has_agent: true }] }),
+      "GET /api/models": (_, q) => ({ body: page([], q) }),
+      "GET /api/servers/box/preflight": () => ({
+        body: leftover
+          ? { checked: true, ok: false, suggested_port: 8026, findings: [{ level: "error", code: "name", message: "A container called new-one already exists on this server." }] }
+          : { checked: true, ok: true, suggested_port: 8025, findings: [] },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /Add model/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Hugging Face model"), "openai/new-one");
+    await within(dialog).findByLabelText("Server check");
+    for (let i = 0; i < 5; i++) await user.click(within(dialog).getByRole("button", { name: /^Next/ }));
+
+    expect(await within(dialog).findByText(/cannot create the container yet. A container called new-one already exists/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Create and register" })).toBeDisabled();
+
+    leftover = false; // removed on the server; going back and forth asks again
+    await user.click(within(dialog).getByRole("button", { name: "Back" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Next/ }));
+    await waitFor(() => { expect(within(dialog).getByRole("button", { name: "Create and register" })).toBeEnabled(); });
+    expect(within(dialog).queryByText(/cannot create the container yet/)).not.toBeInTheDocument();
+  });
+
   it("does not ask when the server has no connected agent", async () => {
     const calls = mockApi({
       "GET /api/auth/me": () => ({ body: { username: "root", role: "admin", csrf_token: "c" } }),

@@ -6,19 +6,23 @@ import { FormSection, PresetNumber, Switch } from "../../components/Controls";
 import { Icon } from "../../components/Icon";
 import { ModalHeader } from "../../components/Modal";
 import { Alert, Field, Pill } from "../../components/ui";
+import { SKIP_SECOND_COPY, isGptOss20b, setForSmallGpu } from "../../lib/gptOss";
 import {
   TOOL_PARSERS,
   buildVllmCommand,
   buildVllmLines,
   generateApiKey,
   imageRef,
+  parserMissing,
+  serveAs,
   servedNameFor,
 } from "../../lib/vllmCommand";
 import { Link } from "../../router/Link";
 import { serverLabel } from "../servers/label";
 import { useToast } from "../toast/context";
 import { CommandPanel } from "./CommandPanel";
-import { CONTEXTS, DEFAULTS, EXAMPLES, IDLES, LAST_STEP, PRIORITIES, STEP_NAMES, nameOf, paramsOf, problemsOf, suggestParser, urlOf, type Form } from "./form";
+import { CONTEXTS, DEFAULTS, EXAMPLES, IDLES, LAST_STEP, PRIORITIES, STEP_NAMES, nameOf, paramsOf, problemsOf, usedBy, suggestParser, toolsFor, urlOf, type Form } from "./form";
+import { GptOssAdvice } from "./GptOssAdvice";
 import { GpuPicker } from "./GpuPicker";
 
 const SUBTITLES = [
@@ -54,8 +58,7 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
   };
   const set = (patch: Partial<Form>) => { setForm((f) => ({ ...f, ...patch })); setCheck(undefined); };
   const pickModel = (model: string) => {
-    const parser = suggestParser(model);
-    set({ model, ...(parser && !form.parserEdited ? { toolParser: parser } : {}) });
+    set({ model, ...toolsFor(form, model) });
   };
 
   const name = nameOf(form);
@@ -73,12 +76,15 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
   };
   const command = buildVllmCommand(params);
   const servedName = servedNameFor(form.model, form.extraArgs);
+  // Clients pick a model by name, so two cannot answer to the same one (a second copy of a model).
+  const rival = form.model !== "" && !usedBy(registered, name) ? usedBy(registered, servedName) : undefined;
 
   // Before a container is created, ask the server's agent whether the port, name and GPU memory are free.
   const reachable = chosen !== undefined && (chosen.tunnel_connected || chosen.has_agent);
   const portNumber = Number(form.port);
   const memoryShare = Math.min(0.98, Math.max(0.1, Number(form.memoryShare) || 0.9));
   const asking = reachable && portNumber >= 1024 && portNumber <= 65535 && form.gpus.length > 0;
+  const atEnd = step === LAST_STEP;  // asked again on arriving there: the server may have changed since
   useEffect(() => {
     if (!asking) return undefined;
     let live = true;
@@ -88,9 +94,11 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
         .catch(() => { if (live) setPre(undefined); });
     }, 500);
     return () => { live = false; clearTimeout(timer); };
-  }, [asking, form.server, portNumber, form.gpus, name, memoryShare]);
+  }, [asking, atEnd, form.server, portNumber, form.gpus, name, memoryShare]);
   const found = asking ? pre : undefined;  // an answer for settings that are no longer valid is not shown
   const blocked = found !== undefined && !found.ok;
+  // Why "Create and register" is switched off, said beside the button and not only on the first step.
+  const blocker = atEnd && chosen?.has_agent ? found?.findings.find((f) => f.level === "error") : undefined;
 
   async function runCheck() {
     setBusy("check");
@@ -122,7 +130,7 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
         tool_calling: form.toolCalling,
         tool_parser: form.toolParser,
         auto_restart: form.autoRestart,
-        extra_args: form.extraArgs.trim().replace(/\s+/g, " "),
+        extra_args: params.extraArgs.trim().replace(/\s+/g, " "),
         register_as: { name, url, served_name: servedName, idle_minutes: Number(form.idle), priority: Number(form.priority) },
       });
       toast.show("success", `“${name}” is starting on ${form.server}. It loads for a few minutes, then Wakeful puts it to sleep until a request arrives.`);
@@ -201,6 +209,12 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
                 <input className="input" type="number" min={1024} max={65535} inputMode="numeric" value={form.port} onChange={(e) => { set({ port: e.target.value }); }} />
               </Field>
             </div>
+            {rival ? (
+              <div className="callout warn offer">
+                <span><strong>{rival.name} on {rival.server} already serves “{servedName}”.</strong> Names are shared across all servers, because clients call one address and pick a model by name. Give the new one its own.</span>
+                <button type="button" className="btn small" onClick={() => { set({ extraArgs: serveAs(form.extraArgs, name) }); }}>Serve it as “{name}”</button>
+              </div>
+            ) : null}
             <div className="field">
               <span>GPUs it fills while awake</span>
               <GpuPicker count={chosen?.gpu_count ?? 0} value={form.gpus} onChange={(gpus) => { set({ gpus }); }} />
@@ -233,12 +247,12 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
           <>
             <FormSection title="Container API key" hint="Optional. If set, the container requires this key. Wakeful stores it so it can call the container, and the same key goes into the command.">
               <div className="input-group">
-                <input className="input" type={revealed ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder="sk-…" aria-label="Container API key" value={form.apiKey} onChange={(e) => { set({ apiKey: e.target.value.trim() }); }} />
+                <input className="input" type={revealed ? "text" : "password"} autoComplete="new-password" spellCheck={false} placeholder="sk-…" aria-label="Container API key" value={form.apiKey} onChange={(e) => { set({ apiKey: e.target.value.trim() }); }} />
                 <button type="button" className="btn small" onClick={() => { set({ apiKey: generateApiKey() }); setRevealed(true); }}>Generate</button>
               </div>
             </FormSection>
             <FormSection title="Hugging Face token" hint="Optional, only for gated models. It goes into the command and is never sent to Wakeful.">
-              <input className="input" type={revealed ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder="hf_…" aria-label="Hugging Face token" value={form.hfToken} onChange={(e) => { set({ hfToken: e.target.value.trim() }); }} />
+              <input className="input" type={revealed ? "text" : "password"} autoComplete="new-password" spellCheck={false} placeholder="hf_…" aria-label="Hugging Face token" value={form.hfToken} onChange={(e) => { set({ hfToken: e.target.value.trim() }); }} />
             </FormSection>
             <button type="button" className="btn small link-btn" onClick={() => { setRevealed(!revealed); }}>
               <Icon name={revealed ? "eye-off" : "eye"} size={15} /> {revealed ? "Hide keys" : "Show keys"}
@@ -259,9 +273,13 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
                 </Field>
               </div>
             </FormSection>
+            <GptOssAdvice form={form} server={chosen} onApply={set} />
             <FormSection title="Features">
               <Switch checked={form.allowLongContext} onChange={(on) => { set({ allowLongContext: on }); }} label="Allow a longer context than the model’s default" hint="Adds VLLM_ALLOW_LONG_MAX_MODEL_LEN=1." />
-              <Switch checked={form.toolCalling} onChange={(on) => { set({ toolCalling: on }); }} label="Tool calling" hint="Lets clients use function calls. Pick the parser that matches the model." />
+              <Switch checked={form.toolCalling} onChange={(on) => { set({ toolCalling: on, toolsEdited: true }); }} label="Tool calling" hint="Lets clients use function calls. Pick the parser that matches the model." />
+              {suggestParser(form.model) === "openai" && parserMissing(form.imageTag, "openai") ? (
+                <p className="hint dim">gpt-oss needs vLLM 0.10.2 or newer for tool calling. This image is 0.10.1: leave it off, or switch it on and change the image on the Advanced step.</p>
+              ) : null}
               {form.toolCalling ? (
                 <Field label="Tool-call parser">
                   <input className="input" list="parsers" spellCheck={false} value={form.toolParser} onChange={(e) => { set({ toolParser: e.target.value.trim(), parserEdited: true }); }} />
@@ -296,6 +314,9 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
             <Field label="Extra vLLM arguments">
               <input className="input" type="text" spellCheck={false} placeholder="--dtype bfloat16 --served-model-name my-model" value={form.extraArgs} onChange={(e) => { set({ extraArgs: e.target.value }); }} />
             </Field>
+            {isGptOss20b(form.model) && !form.extraArgs.includes("--ignore-patterns") ? (
+              <p className="hint dim">Added for gpt-oss-20b: <code className="mono">{SKIP_SECOND_COPY}</code>. It skips a second copy of the weights (13.8 GB) that vLLM would download and never use.</p>
+            ) : null}
             <Field label="Container address (if it is not on this machine)">
               <input className="input" type="text" spellCheck={false} value={url} onChange={(e) => { set({ url: e.target.value.trim(), urlEdited: true }); }} />
             </Field>
@@ -308,6 +329,7 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
 
         {step === LAST_STEP ? (
           <>
+            {setForSmallGpu(form) ? null : <GptOssAdvice form={form} server={chosen} onApply={set} />}
             {chosen?.has_agent ? (
               <div className="callout start-choice">
                 <strong>{chosen.name} has an agent.</strong>
@@ -326,7 +348,7 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
       </div>
 
       <footer className="modal-foot">
-        {here.length === 0 ? <span className="spacer" /> : form.model === "" ? <span className="foot-hint">{here[0]}</span> : <Alert notice={{ kind: "error", text: here[0] ?? "" }} />}
+        {here.length === 0 ? (blocker ? <Alert notice={{ kind: "error", text: `Wakeful cannot create the container yet. ${blocker.message}` }} /> : <span className="spacer" />) : form.model === "" ? <span className="foot-hint">{here[0]}</span> : <Alert notice={{ kind: "error", text: here[0] ?? "" }} />}
         {step === 0 ? <button type="button" className="btn" onClick={onClose}>Cancel</button> : <button type="button" className="btn" onClick={() => { goTo(step - 1); }}><Icon name="arrow-left" size={16} /> Back</button>}
         {step > 0 && step < LAST_STEP && allClear ? <button type="button" className="btn link-btn" onClick={() => { goTo(LAST_STEP); }}>Skip to command</button> : null}
         {step < LAST_STEP ? (

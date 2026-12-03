@@ -13,9 +13,11 @@ export function SearchBox({ value, onChange, placeholder, label }: { value: stri
     return () => { clearTimeout(timer); };
   }, [text, value, onChange]);
   return (
-    <div className="search">
+    // A form of its own: otherwise a browser that sees a password field elsewhere on the page takes
+    // this for its username box and fills it in, which silently filters the list.
+    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); }}>
       <Icon name="search" size={16} />
-      <input className="input" type="search" aria-label={label} placeholder={placeholder} value={text} maxLength={100} onChange={(e) => { setText(e.target.value); }} />
-    </div>
+      <input className="input" type="search" name="search" autoComplete="off" aria-label={label} placeholder={placeholder} value={text} maxLength={100} onChange={(e) => { setText(e.target.value); }} />
+    </form>
   );
 }

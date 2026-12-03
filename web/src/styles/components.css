@@ -61,6 +61,8 @@ tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
 .alert.error { background: rgba(255, 107, 139, 0.1); color: var(--rose); border: 1px solid rgba(255, 107, 139, 0.3); }
 .alert.success { background: rgba(126, 226, 200, 0.08); color: var(--foam); border: 1px solid rgba(126, 226, 200, 0.3); }
 .toasts { position: fixed; z-index: 50; right: 20px; bottom: 20px; display: grid; gap: 10px; max-width: min(380px, calc(100vw - 40px)); }
+/* as a popover (to sit above an open popup) it must not take the browser's popover box and centring */
+.toasts[popover] { inset: auto 20px 20px auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
 .toast { padding: 12px 16px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--hair-strong);
   box-shadow: 0 20px 50px -20px #000; animation: toast-in 0.4s var(--ease) both; }
 .toast.error { border-color: rgba(255, 107, 139, 0.5); }

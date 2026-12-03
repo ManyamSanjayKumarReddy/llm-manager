@@ -65,3 +65,17 @@ def test_a_log_with_no_error_gives_the_last_line_or_nothing() -> None:
 def test_a_running_container_only_reports_real_errors() -> None:
     assert failure_reason("Loading weights\n", fallback=False) is None
     assert failure_reason("KeyError: 'x'\n", fallback=False) == "KeyError: 'x'"
+
+
+def test_a_tool_parser_the_image_does_not_have_is_explained() -> None:
+    log = (
+        '(APIServer pid=1)     raise KeyError(f"invalid tool call parser: '
+        '{args.tool_call_parser} "\n'
+        "(APIServer pid=1) KeyError: 'invalid tool call parser: openai "
+        "(chose from { hermes,xlam })'\n"
+    )
+    reason = failure_reason(log)
+    assert reason is not None
+    assert reason.startswith("This vLLM image has no tool-call parser called 'openai'")
+    assert "0.10.2" in reason
+    assert "tool calling off" in reason

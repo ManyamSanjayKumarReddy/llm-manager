@@ -107,7 +107,7 @@ export function ManageModelDialog({ model, servers, onClose, onChanged }: Props)
 
         <FormSection title="Container API key" hint={model.has_api_key ? "A key is stored. It is never shown again." : "No key is stored."}>
           <Field label={model.has_api_key ? "Replace the key" : "Add a key"}>
-            <input className="input" type="password" autoComplete="off" spellCheck={false} placeholder={model.has_api_key ? "Leave empty to keep the current key" : "Leave empty for none"} value={newKey} onChange={(e) => { setNewKey(e.target.value.trim()); setRemoveKey(false); }} />
+            <input className="input" type="password" autoComplete="new-password" spellCheck={false} placeholder={model.has_api_key ? "Leave empty to keep the current key" : "Leave empty for none"} value={newKey} onChange={(e) => { setNewKey(e.target.value.trim()); setRemoveKey(false); }} />
           </Field>
           {model.has_api_key ? (
             <label className="check-line"><input type="checkbox" checked={removeKey} disabled={newKey !== ""} onChange={(e) => { setRemoveKey(e.target.checked); }} /> Remove the stored key</label>

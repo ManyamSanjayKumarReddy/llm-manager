@@ -23,7 +23,7 @@ async def test_the_script_needs_no_login_and_names_this_wakeful(make_stack: Stac
     assert 'CONNECT_URL="wss://wakeful.example.com/api/agent/connect"' in text
     assert "curl -fsSL https://wakeful.example.com/install-agent.sh" in text
     assert 'IMAGE="${WAKEFUL_AGENT_IMAGE:-wakeful/agent:latest}"' in text
-    assert "${WAKEFUL_VLLM_IMAGE:-mockdigilabs/vllm-openai-abortsleep-0.10.1:latest}" in text
+    assert "${WAKEFUL_VLLM_IMAGE:-mockdigilabs/vllm-openai-abortsleep-0.10.2:latest}" in text
     for placeholder in ("__WAKEFUL_URL__", "__CONNECT_URL__", "__AGENT_IMAGE__", "__VLLM_IMAGE__"):
         assert placeholder not in text
 

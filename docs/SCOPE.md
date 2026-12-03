@@ -94,8 +94,8 @@ Where it runs: one Linux host for Wakeful (Python 3.12+, PostgreSQL in Docker, a
 - The script checks Docker, downloads the agent image, starts it with `--restart unless-stopped`, saves the token in a root-only file, pre-downloads the vLLM image, and waits until the dashboard shows the server as connected. Re-running it updates; `--remove` uninstalls.
 
 ### 4.7 Patched vLLM image (`scripts/vllm-abort-sleep`)
-- vLLM 0.10.1's `/sleep` does not abort running requests, and freeing the GPU under one crashes the engine. Newer vLLM fixes this, but 0.17+ needs a newer NVIDIA driver than many servers have (driver 570 fails with error 804).
-- Wakeful ships a build recipe for a 0.10.1 image whose `/sleep` aborts running requests first, which makes preemption safe on older drivers. It is published on Docker Hub and is the dashboard's default image.
+- vLLM 0.10.x's `/sleep` does not abort running requests, and freeing the GPU under one crashes the engine. Newer vLLM fixes this, but 0.17+ needs a newer NVIDIA driver than many servers have (driver 570 fails with error 804).
+- Wakeful ships a build recipe for a 0.10.2 image whose `/sleep` aborts running requests first, which makes preemption safe on older drivers. It is published on Docker Hub and is the dashboard's default image.
 
 ### 4.8 API keys and access control
 - Keys for programs: shown once, stored hashed, optional **model allow-list**, optional **per-minute request limit**, revocable instantly, last-used time.
@@ -162,9 +162,9 @@ Based on general knowledge of these products, not a fresh hands-on comparison. C
 ## 6. Honest limits
 
 - **CPU RAM is the capacity limit.** A sleeping model keeps its weights in RAM. On the shared 61 GiB server, one sleeping model cost about 17 GiB plus about 11 GiB container overhead, so only one more fits. Plan RAM per GPU server before adding models.
-- **vLLM only**, and it must have sleep mode (the 0.10.1 patched image is the supported default).
+- **vLLM only**, and it must have sleep mode (the 0.10.2 patched image is the supported default).
 - **Wakeful must run as a single process** (the agent connections live in memory).
-- **Not yet verified:** the agent has never run with the NVIDIA runtime on the production servers (rehearsed on a cloud box only); the wake time of larger models and slower RAM has not been measured; sleep with every GPU type is not verified (checked on RTX 4090, RTX PRO 4500 Blackwell, two 5060 Ti and two 4060 Ti servers).
+- **Not yet verified:** the agent has never run with the NVIDIA runtime on the production servers (rehearsed on a cloud box only); the wake time of larger models and slower RAM has not been measured; sleep with every GPU type is not verified (checked on RTX 4090, RTX PRO 4500 Blackwell, two 5060 Ti, two 4060 Ti servers and an L4).
 - Agent protocol has no flow control and bad enrollment tokens are not rate limited; the call-in agent token is stored as plain text in the database.
 - Only per-minute request limits; no token budgets or billing.
 

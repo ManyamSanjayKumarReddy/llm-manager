@@ -108,11 +108,14 @@ class ModelService:
 
     async def ensure_name_free(self, name: str, served_name: str | None) -> None:
         """Refuse a name (or served name) another model already uses, before anything is built."""
-        wanted = {name, served_name} - {None}
+        wanted = {name, served_name or name}
         for other in self._manager.models.values():
-            if wanted & {other.name, other.served_name}:
+            clash = wanted & {other.name, other.served_name}
+            if clash:
                 raise InvalidInputError(
-                    f"the name '{name}' or its served name is already used by '{other.name}'"
+                    f"'{min(clash)}' is already used by the model '{other.name}' on "
+                    f"{other.spec.server}. Names are shared across all servers: give the new one "
+                    "its own name and served name (--served-model-name)."
                 )
         if await ManagedModel.filter(name=name).exists():
             raise InvalidInputError(f"a model called '{name}' already exists")

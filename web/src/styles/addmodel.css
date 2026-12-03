@@ -6,6 +6,18 @@
 .list-head > .btn { flex: none; }
 @media (max-width: 520px) { .list-head .search { max-width: none; } .list-head > .btn { flex: 1 1 100%; } }
 
+.callout.offer { display: grid; gap: 10px; justify-items: start; }
+
+/* why a model is starting or down, inside the table: a few lines at most, never a wider table
+   (the whole text is on hover and in the model's popup) */
+td .model-note { display: block; white-space: normal; width: clamp(200px, 26vw, 440px); margin-top: 6px; }
+/* clamped inside the box, so its padding cannot show half of the next line */
+td .note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+@media (max-width: 720px) {
+  table.cards td:has(.model-note) { flex-wrap: wrap; }
+  table.cards td .model-note { width: 100%; text-align: left; }
+}
+
 /* a model row: the name is one big button, so the whole row is easy to hit */
 .row-link { display: grid; gap: 2px; text-align: left; background: none; border: 0; padding: 4px 0; cursor: pointer; color: inherit; max-width: 100%; }
 .row-link strong { font-size: 16px; }

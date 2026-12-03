@@ -50,6 +50,15 @@ def failure_reason(log: str, *, fallback: bool = True) -> str | None:
     lines = _lines(log)
     text = "\n".join(lines)
 
+    parser = re.search(r"invalid tool call parser: ([\w.-]+)", text)
+    if parser:
+        name = parser.group(1)
+        since = " (vLLM added it in 0.10.2)" if name == "openai" else ""
+        return (
+            f"This vLLM image has no tool-call parser called '{name}'{since}. Remove the "
+            "container and create it again with tool calling off, or with a parser the image has."
+        )
+
     free = _FREE_MEMORY.search(text)
     if free:
         have, total, share, want = free.groups()

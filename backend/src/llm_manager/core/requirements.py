@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass
 
 # The newest CUDA that driver 570 supports is 12.8, which is what the vLLM image Wakeful starts
-# (v0.10.1) was tested with. A newer vLLM needs a newer CUDA and so a newer driver.
+# (v0.10.2) is built on. vLLM 0.17 and newer need a newer driver.
 MIN_DRIVER_MAJOR = 570
 DISK_FAIL_FREE_GB = 10.0  # less than this cannot hold even one model
 DISK_WARN_FREE_GB = 50.0  # models are tens of gigabytes each
@@ -29,16 +29,16 @@ REQUIREMENTS: tuple[Requirement, ...] = (
     Requirement(
         "gpu",
         "NVIDIA GPUs that nvidia-smi can read",
-        "Wakeful has been tested on Ada (RTX 4090) and Blackwell (RTX 5060 Ti, RTX PRO 4500) "
+        "Wakeful has been tested on Ada (RTX 4090, L4) and Blackwell (RTX 5060 Ti, RTX PRO 4500) "
         "GPUs. The number of GPUs you register for the server should match what the machine has.",
     ),
     Requirement(
         "driver",
         f"NVIDIA driver {MIN_DRIVER_MAJOR} or newer",
-        f"The vLLM image Wakeful starts (v0.10.1, CUDA 12.8) was tested with driver "
-        f"{MIN_DRIVER_MAJOR}. An older driver may fail with a CUDA error when a model starts. A "
-        "newer vLLM than v0.10.1 needs a newer CUDA and so a newer driver than "
-        f"{MIN_DRIVER_MAJOR}.",
+        "The vLLM image Wakeful starts (v0.10.2) is built on CUDA 12.8, which driver "
+        f"{MIN_DRIVER_MAJOR} supports. It was tested with driver 580, and the earlier v0.10.1 "
+        f"image with {MIN_DRIVER_MAJOR}. An older driver may fail with a CUDA error when a model "
+        f"starts. vLLM 0.17 and newer do not run on driver {MIN_DRIVER_MAJOR}.",
     ),
     Requirement(
         "docker",

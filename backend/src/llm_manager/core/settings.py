@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     )
 
     vllm_image: str = Field(
-        "mockdigilabs/vllm-openai-abortsleep-0.10.1:latest",
+        "mockdigilabs/vllm-openai-abortsleep-0.10.2:latest",
         description="vLLM image GPU servers use (the build whose /sleep aborts requests); the "
         "install command lets the agent start only this repository and downloads it once",
     )

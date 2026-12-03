@@ -1,8 +1,9 @@
 """Schemas for controlling containers on a server through its agent."""
 
-from typing import Annotated, Literal
+import re
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 
 from llm_manager.core.models_config import (
     ApiKeyText,
@@ -19,6 +20,8 @@ HfModel = Annotated[
     Field(max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?$"),
 ]
 Token = Annotated[SecretStr, Field(max_length=512)]
+# vLLM got its "openai" tool-call parser (gpt-oss) in 0.10.2; an older image will not start with it.
+_NO_OPENAI_PARSER = re.compile(r"0\.10\.[01](?!\d)")
 
 
 class RegisterAs(RequestSchema):
@@ -53,6 +56,16 @@ class ContainerCreate(RequestSchema):
     memory_gb: Annotated[int | None, Field(ge=1, le=2048)] = None
     cpus: Annotated[float | None, Field(gt=0, le=512)] = None
     register_as: RegisterAs | None = None
+
+    @model_validator(mode="after")
+    def _parser_in_image(self) -> Self:
+        old = _NO_OPENAI_PARSER.search(self.image) is not None
+        if old and self.tool_calling and self.tool_parser == "openai":
+            raise ValueError(
+                "vLLM 0.10.1 has no 'openai' tool-call parser (it came in 0.10.2), so the "
+                "container would not start: turn tool calling off, or use a newer image"
+            )
+        return self
 
 
 class ContainerOut(ResponseSchema):

@@ -90,7 +90,7 @@ function Test({ initial, onTested }: { initial: string; onTested: () => void }) 
       <div className="section-title"><h2>Check that it works</h2><span className="count">Step 3</span></div>
       <form className="row" onSubmit={(e) => void run(e)}>
         <Field label="Token to check">
-          <input className="input" type="password" required maxLength={200} autoComplete="off" spellCheck={false} placeholder="wka_…" value={token} onChange={(e) => { setToken(e.target.value); }} />
+          <input className="input" type="password" required maxLength={200} autoComplete="new-password" spellCheck={false} placeholder="wka_…" value={token} onChange={(e) => { setToken(e.target.value); }} />
         </Field>
         <div><button className="btn primary" type="submit" disabled={busy}>{busy ? "Checking…" : "Check connection"}</button></div>
       </form>

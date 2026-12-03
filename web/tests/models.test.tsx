@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setCsrfToken } from "../src/api/client";
 import { App } from "../src/App";
-import { problemsOf, DEFAULTS, type Form } from "../src/features/models/form";
+import { problemsOf, paramsOf, toolsFor, DEFAULTS, type Form } from "../src/features/models/form";
+import { forSmallGpu, graphSizes, setForSmallGpu } from "../src/lib/gptOss";
 import {
   buildVllmCommand,
   buildVllmLines,
   generateApiKey,
   maskSecret,
   servedNameFor,
+  serveAs,
   suggestName,
   vllmProblems,
   type VllmParams,
@@ -190,6 +192,48 @@ describe("form problems", () => {
   });
 });
 
+describe("tool calling and the vLLM image", () => {
+  const form: Form = { ...DEFAULTS, server: "box" };
+
+  it("stays off for gpt-oss on vLLM 0.10.1, which has no openai parser", () => {
+    expect(toolsFor({ ...form, imageTag: "v0.10.1" }, "openai/gpt-oss-20b")).toEqual({ toolParser: "openai", toolCalling: false });
+    expect(toolsFor(form, "openai/gpt-oss-20b")).toEqual({ toolParser: "openai", toolCalling: true }); // the default image has it
+  });
+
+  it("is on for a family whose parser the image has, and off for an unknown one", () => {
+    expect(toolsFor(form, "Qwen/Qwen2.5-7B-Instruct-AWQ")).toEqual({ toolParser: "hermes", toolCalling: true });
+    expect(toolsFor(form, "org/mystery").toolCalling).toBe(false);
+  });
+
+  it("refuses to go on if it is switched on anyway", () => {
+    const forced: Form = { ...form, imageTag: "v0.10.1", model: "openai/gpt-oss-20b", toolCalling: true, toolsEdited: true };
+    expect(problemsOf(forced, [])[4]?.join(" ")).toContain("0.10.1 has no “openai” tool-call parser");
+    expect(problemsOf({ ...forced, imageTag: "v0.10.2" }, []).flat()).toEqual([]);
+    expect(toolsFor(forced, "openai/gpt-oss-20b")).toEqual({ toolParser: "openai" });
+  });
+});
+
+describe("a second copy of a model", () => {
+  const first = { name: "gpt-oss-20b", served_name: "openai/gpt-oss-20b", server: "box", url: "http://127.0.0.1:8025", gpus: [0] };
+  const second: Form = { ...DEFAULTS, model: "openai/gpt-oss-20b", server: "box", port: "8026", name: "gpt-oss-20b-poc", nameEdited: true };
+
+  it("is stopped on the first step, because the served name is taken", () => {
+    const problems = problemsOf(second, [first as never]);
+    expect(problems[0]).toEqual(["Model name “openai/gpt-oss-20b” is already served by “gpt-oss-20b”. Serve this one under its own name."]);
+  });
+
+  it("is accepted once it is served under its own name", () => {
+    const extraArgs = serveAs("--dtype bfloat16 --served-model-name=old", "gpt-oss-20b-poc");
+    expect(extraArgs).toBe("--dtype bfloat16 --served-model-name gpt-oss-20b-poc");
+    expect(problemsOf({ ...second, extraArgs }, [first as never]).flat()).toEqual([]);
+  });
+
+  it("cannot take another model's served name as its own name", () => {
+    const problems = problemsOf({ ...second, name: "openai/gpt-oss-20b" }, [first as never]).flat();
+    expect(problems.join(" ")).toContain("already served by “gpt-oss-20b”");
+  });
+});
+
 describe("Models screen", () => {
   const admin = { username: "root", role: "admin", csrf_token: "csrf-1" };
   const row = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -362,6 +406,32 @@ describe("Models screen", () => {
     expect((await screen.findByText(/Shared GPU/)).closest(".callout")).toHaveTextContent(/alpha already uses this GPU/);
   });
 
+  it("offers a second copy of a model its own served name", async () => {
+    withModels([row("gpt-oss-20b", { served_name: "openai/gpt-oss-20b", url: "http://127.0.0.1:8030" })]);
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("button", { name: "Manage gpt-oss-20b" });
+    await user.click(screen.getByRole("button", { name: /Add model/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Hugging Face model"), "openai/gpt-oss-20b");
+    const name = within(dialog).getByLabelText("Name clients use");
+    await user.clear(name);
+    await user.type(name, "gpt-oss-20b-poc");
+    expect(within(dialog).getByRole("button", { name: /^Next/ })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Serve it as “gpt-oss-20b-poc”" }));
+    await next(user);
+    await user.click(within(dialog).getByRole("button", { name: "Skip to command" }));
+    expect(dialog).toHaveTextContent("--served-model-name gpt-oss-20b-poc");
+  });
+
+  it("keeps the search box in a form of its own, so a saved sign-in is not filled into it", async () => {
+    withModels([row("alpha")]);
+    render(<App />);
+    const search = await screen.findByRole("search");
+    expect(search.tagName).toBe("FORM");
+    expect(within(search).getByLabelText("Search models")).toHaveAttribute("autocomplete", "off");
+  });
+
   it("shows what is wrong when the connection test fails, and still allows registering", async () => {
     withModels([], {
       "POST /api/models/check": () => ({ body: { ...ok, reachable: false, sleep_endpoints: false, state: null, served_models: [], served_name_found: null, problems: ["cannot reach the container: is it running, and is the address right?"] } }),
@@ -450,5 +520,81 @@ describe("Models screen", () => {
     expect(within(nav).queryByRole("link", { name: "Models" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add model/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("gpt-oss", () => {
+  const form: Form = { ...DEFAULTS, server: "box", model: "openai/gpt-oss-20b" };
+
+  it("skips the unused second copy of the 20b weights, unless that was set by hand", () => {
+    expect(paramsOf(form).extraArgs).toBe("--ignore-patterns original/model.safetensors");
+    expect(paramsOf({ ...form, extraArgs: "--ignore-patterns other" }).extraArgs).toBe("--ignore-patterns other");
+    expect(paramsOf({ ...form, model: "openai/gpt-oss-120b" }).extraArgs).toBe("");
+    expect(vllmProblems(paramsOf(form))).toEqual([]);
+  });
+
+  it("sets what a 22 GB card was tested with", () => {
+    const patch = forSmallGpu({ ...form, extraArgs: "--served-model-name poc --cuda-graph-sizes 512" });
+    expect(patch).toEqual({ maxModelLen: "16384", memoryShare: "0.85", extraArgs: "--served-model-name poc --cuda-graph-sizes 1 2 4 8" });
+    expect(setForSmallGpu({ ...form, ...patch })).toBe(true);
+    expect(forSmallGpu({ ...form, maxModelLen: "8192", memoryShare: "0.7" })).toMatchObject({ maxModelLen: "8192", memoryShare: "0.7" });
+  });
+
+  it("lists more graphs for more requests, but never the large ones", () => {
+    expect(graphSizes(1)).toEqual([1, 2, 4, 8]);
+    expect(graphSizes(8)).toEqual([1, 2, 4, 8, 16]);
+    expect(graphSizes(500).at(-1)).toBe(64);
+  });
+});
+
+describe("gpt-oss in the Add model popup", () => {
+  beforeEach(() => {
+    visit("/models");
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} takeRecords() { return []; } });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); setCsrfToken(""); });
+
+  const box = {
+    name: "box", gpu_count: 1, gpu_type: null, agent_url: null, has_agent: true, tunnel: true,
+    tunnel_connected: true, tunnel_last_seen: null, tunnel_agent_version: "1", verified_at: null, models: [], created_at: "2026-11-01T00:00:00Z",
+  };
+
+  async function toPerformance(totalMb: number) {
+    mockApi({
+      "GET /api/auth/me": () => ({ body: { username: "root", role: "admin", csrf_token: "c" } }),
+      "GET /api/status": () => ({ body: status }),
+      "GET /api/servers": () => ({ body: [box] }),
+      "GET /api/models": (_, q) => ({ body: page([], q) }),
+      "GET /api/servers/box/preflight": () => ({ body: { checked: true, ok: true, suggested_port: 8025, findings: [] } }),
+      "GET /api/servers/box/host": () => ({ body: { gpus: [{ index: 0, name: "GPU", memory_used_mb: 0, memory_total_mb: totalMb, utilization_pct: 0, temperature_c: 40 }], gpu_error: null, ram_total_mb: 1, ram_available_mb: 1, swap_total_mb: 0, swap_used_mb: 0, disk_total_gb: 1, disk_free_gb: 1, disk_path: "/", cpu_count: 1, load_1m: 0 } }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /Add model/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Hugging Face model"), "openai/gpt-oss-20b");
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    return { user, dialog };
+  }
+
+  it("warns about a 22 GB card and sets it up in one click", async () => {
+    const { user, dialog } = await toPerformance(23034);
+    expect(await within(dialog).findByText(/This GPU has 22 GB/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Use the small-GPU settings" }));
+    expect(within(dialog).getByText(/Set up for gpt-oss on a small GPU/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/GPU memory share · 85%/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    await user.click(within(dialog).getByRole("button", { name: /Next/ }));
+    expect(within(dialog).getByLabelText("Extra vLLM arguments")).toHaveValue("--cuda-graph-sizes 1 2 4 8");
+    expect(within(dialog).getByText(/Added for gpt-oss-20b/)).toBeInTheDocument();
+  });
+
+  it("says nothing about small cards on a large one", async () => {
+    const { dialog } = await toPerformance(81920);
+    await waitFor(() => { expect(within(dialog).queryByText(/gpt-oss on a GPU of 24 GB/)).not.toBeInTheDocument(); });
+    expect(within(dialog).queryByRole("button", { name: "Use the small-GPU settings" })).not.toBeInTheDocument();
   });
 });

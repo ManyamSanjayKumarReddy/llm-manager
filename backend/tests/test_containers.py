@@ -401,6 +401,34 @@ async def test_gpus_the_server_does_not_have_are_refused(make_stack: StackFactor
     assert agent.created == []
 
 
+async def test_a_tool_parser_vllm_0_10_1_does_not_have_is_refused(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    agent = await with_agent(stack, client)
+    for image in (
+        "vllm/vllm-openai:v0.10.1",
+        "mockdigilabs/vllm-openai-abortsleep-0.10.1:latest",
+    ):
+        response = await client.post(
+            "/api/servers/this-server/containers",
+            json=body(image=image, tool_calling=True, tool_parser="openai"),
+        )
+        assert response.status_code == 422
+        assert "has no 'openai' tool-call parser" in response.text
+    assert agent.created == []
+    for fine in (
+        {"tool_calling": True, "tool_parser": "hermes"},
+        {"tool_calling": False, "tool_parser": "openai"},
+    ):
+        response = await client.post(
+            "/api/servers/this-server/containers",
+            json=body(name=f"c-{fine['tool_parser']}", **fine),
+        )
+        assert response.status_code == 201, response.text
+
+
 async def test_the_agents_own_refusals_reach_the_admin(make_stack: StackFactory) -> None:
     stack = await make_stack()
     client = await admin(stack)

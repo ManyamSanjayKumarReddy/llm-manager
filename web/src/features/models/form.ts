@@ -1,5 +1,6 @@
 import type { ManagedModel } from "../../api/types";
-import { DEFAULT_VLLM_IMAGE, suggestName, vllmProblems, type VllmParams } from "../../lib/vllmCommand";
+import { withSecondCopySkipped } from "../../lib/gptOss";
+import { DEFAULT_VLLM_IMAGE, parserMissing, servedNameFor, suggestName, vllmProblems, type VllmParams } from "../../lib/vllmCommand";
 
 /** Everything typed into the Add model popup. Numbers stay as text until they are used. */
 export interface Form {
@@ -19,6 +20,8 @@ export interface Form {
   toolCalling: boolean;
   toolParser: string;
   parserEdited: boolean;
+  /** The person switched tool calling themselves, so picking a model no longer changes it. */
+  toolsEdited: boolean;
   priority: string;
   idle: string;
   imageTag: string;
@@ -43,9 +46,11 @@ export const DEFAULTS: Form = {
   maxNumSeqs: "4",
   memoryShare: "0.9",
   allowLongContext: true,
-  toolCalling: true,
+  // Off until a model is chosen whose parser the image has: a wrong one stops vLLM from starting.
+  toolCalling: false,
   toolParser: "openai",
   parserEdited: false,
+  toolsEdited: false,
   priority: "0",
   idle: "10",
   imageTag: DEFAULT_VLLM_IMAGE,
@@ -90,7 +95,7 @@ export function paramsOf(f: Form): VllmParams {
     toolCalling: f.toolCalling,
     toolParser: f.toolParser,
     autoRestart: f.autoRestart,
-    extraArgs: f.extraArgs,
+    extraArgs: withSecondCopySkipped(f.model, f.extraArgs),
   };
 }
 
@@ -106,6 +111,21 @@ const STEP_OF: readonly RegExp[] = [
   /^(Sleep after|Priority)/,
 ];
 
+/** What choosing a model changes about tool calling, leaving alone whatever was set by hand. */
+export function toolsFor(f: Form, model: string): Partial<Form> {
+  const suggested = suggestParser(model);
+  const parser = suggested && !f.parserEdited ? suggested : f.toolParser;
+  return {
+    toolParser: parser,
+    ...(f.toolsEdited ? {} : { toolCalling: suggested !== undefined && !parserMissing(f.imageTag, parser) }),
+  };
+}
+
+/** The registered model that already answers to ``name``, as its name or its served name. */
+export function usedBy(registered: ManagedModel[], name: string): ManagedModel | undefined {
+  return registered.find((m) => m.name === name || m.served_name === name);
+}
+
 /** What is wrong with the form, as one list of messages per step. */
 export function problemsOf(f: Form, registered: ManagedModel[]): string[][] {
   const perStep: string[][] = STEP_NAMES.map(() => []);
@@ -114,8 +134,14 @@ export function problemsOf(f: Form, registered: ManagedModel[]): string[][] {
     return perStep;
   }
   const all = vllmProblems(paramsOf(f));
+  if (f.toolCalling && parserMissing(f.imageTag, f.toolParser)) all.push("vLLM image: 0.10.1 has no “openai” tool-call parser (it came in 0.10.2), so the container would not start. Use a newer image here, or turn tool calling off.");
   const name = nameOf(f);
+  const served = servedNameFor(f.model, f.extraArgs);
+  const namesake = usedBy(registered, name);
+  const rival = usedBy(registered, served);
   if (registered.some((m) => m.name === name)) all.push(`A model named “${name}” is already registered. Choose another name.`);
+  else if (namesake) all.push(`Name “${name}” is already served by “${namesake.name}”. Choose another name.`);
+  else if (rival) all.push(`Model name “${served}” is already served by “${rival.name}”. Serve this one under its own name.`);
   if (f.server === "") all.push("Choose the server this model runs on.");
   const taken = registered.find((m) => m.server === f.server && new URL(m.url).port === f.port);
   if (taken) all.push(`Port ${f.port} is already used by “${taken.name}” on ${taken.server}.`);
