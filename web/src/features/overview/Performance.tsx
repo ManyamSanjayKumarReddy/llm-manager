@@ -130,7 +130,7 @@ const TERMS: readonly (readonly [string, string])[] = [
   ["Time to first token", "From the request reaching Wakeful until the model's first piece of output, including any wait for the model to wake. “Model itself” leaves the waiting out. Streamed requests only."],
   ["Output speed", "Tokens per second of one request after its first token. Not the total of all requests running together. Streamed requests only."],
   ["Answer time", "From the request reaching Wakeful until the whole answer was sent."],
-  ["GPU time", "How long a model held its GPUs (awake, waking up or going to sleep), times the number of GPUs: one minute on two GPUs is two minutes. Sleeping and loading models are not counted."],
+  ["GPU time", "How long a model held its GPUs (awake, waking up or going to sleep), times the number of GPUs, since none of those cards is free for another model: one minute on two GPUs is two GPU minutes. The Awake column below is the same time not multiplied. Sleeping and loading models are not counted."],
   ["Busy share", "The part of the GPU time with at least one request running. The rest is a model staying awake until its idle time runs out."],
   ["Typical and 95%", "Typical figures are medians: half of the requests did better. “95% within” leaves out the slowest 5%."],
 ];

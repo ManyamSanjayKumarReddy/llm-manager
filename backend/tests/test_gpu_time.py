@@ -1,6 +1,7 @@
 """GPU time: how long each model held its GPUs, and how much of that it was working."""
 
 import asyncio
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from llm_manager.core.models_config import ModelSpec
 from llm_manager.core.settings import Settings
 from llm_manager.db.models import GpuTimeHourly
+from llm_manager.engine.backend import BackendError
 from llm_manager.engine.states import ModelRuntime, State
 from llm_manager.services.maintenance import cleanup
 from tests.conftest import StackFactory, eventually, until_busy
@@ -95,6 +97,47 @@ async def test_gpu_time_is_written_down_and_reported(make_stack: StackFactory) -
     )
     assert len(gpu["daily"]) == 7
     assert gpu["gpu_s"] == pytest.approx(sum(m["gpu_s"] for m in used.values()))
+
+
+async def test_a_swap_does_not_count_the_same_gpu_twice(make_stack: StackFactory) -> None:
+    stack = await make_stack()
+    await stack.create_user()
+    token = await stack.api_key()
+    manager = stack.container.manager
+    old, new = manager.models["a"], manager.models["b"]
+    assert old.spec.gpu_slots & new.spec.gpu_slots
+    assert (await stack.chat(token, "a")).status_code == 200
+    stack.fakes["a"].sleep_s = 0.5
+
+    manager.discard_gpu_time()
+    started = time.monotonic()
+    assert (await stack.chat(token, "b")).status_code == 200
+    leaving, arriving = old.take_gpu_time(), new.take_gpu_time()
+    elapsed = time.monotonic() - started
+
+    assert leaving.awake >= 0.5  # it holds the GPU until it is asleep
+    assert leaving.awake + arriving.awake <= elapsed  # one GPU, never counted for both
+
+
+async def test_a_failed_swap_costs_the_waiting_model_nothing(
+    make_stack: StackFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack = await make_stack()
+    await stack.create_user()
+    token = await stack.api_key()
+    manager = stack.container.manager
+    assert (await stack.chat(token, "a")).status_code == 200
+
+    async def stuck(spec: ModelSpec) -> None:
+        await asyncio.sleep(0.3)
+        raise BackendError("will not sleep")
+
+    monkeypatch.setattr(manager._backend, "sleep", stuck)
+    manager.discard_gpu_time()
+    assert (await stack.chat(token, "b")).status_code == 503
+    assert manager.models["b"].take_gpu_time().awake == 0
+    assert manager.models["a"].take_gpu_time().awake >= 0.3
+    assert not manager.models["b"].awaiting_gpu
 
 
 async def test_old_gpu_time_is_cleared_with_the_other_totals(db: None) -> None:

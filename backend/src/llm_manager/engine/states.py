@@ -72,6 +72,8 @@ class ModelRuntime:
     gave_up: bool = False  # the attempts ran out; said once
     restarting: bool = False  # an automatic restart is in progress
     held: bool = False  # a person stopped the container: leave it alone
+    # Marked WAKING, but the models in its way are still being put to sleep: the GPUs are theirs.
+    awaiting_gpu: bool = False
     # Do vLLM's token counters move while this model works? Learned just before a stop, when it
     # is certainly busy; None until then. Without it the engine cannot be proven idle.
     counters_work: bool | None = None
@@ -93,9 +95,9 @@ class ModelRuntime:
 
     def __setattr__(self, name: str, value: object) -> None:
         """Set an attribute, counting GPU time first when it is about to change."""
-        # GPU time depends on these two. Counting it here, just before either changes, means no
+        # GPU time depends on these. Counting it here, just before one changes, means no
         # place that changes them can forget to. (Not while the object is still being built.)
-        if name in ("state", "inflight") and "gpu_time" in self.__dict__:
+        if name in ("state", "inflight", "awaiting_gpu") and "gpu_time" in self.__dict__:
             self.count_gpu_time()
         super().__setattr__(name, value)
 
@@ -103,7 +105,7 @@ class ModelRuntime:
         """Add the time since the last count, as the model has been all along since then."""
         meter, now = self.gpu_time, time.monotonic()
         elapsed, meter.since = now - meter.since, now
-        if self.state not in HOLDS_GPU:
+        if self.state not in HOLDS_GPU or self.awaiting_gpu:
             return
         gpus = len(self.spec.gpus)
         meter.awake += elapsed

@@ -349,14 +349,17 @@ class Manager:
 
     async def _run_swap(self, swap: _Swap) -> ModelRuntime:
         target = swap.target
-        slept = await asyncio.gather(
-            *(self._go_to_sleep(o, f"swap for {target.name}") for o in swap.to_sleep)
-        )
-        if not all(slept):
-            await self._set_state(target, State.ASLEEP)
-            raise UnavailableError(
-                f"could not free the GPU for {target.name}", _RETRY_AFTER_FAILED_SWAP_S
+        try:
+            slept = await asyncio.gather(
+                *(self._go_to_sleep(o, f"swap for {target.name}") for o in swap.to_sleep)
             )
+            if not all(slept):
+                await self._set_state(target, State.ASLEEP)
+                raise UnavailableError(
+                    f"could not free the GPU for {target.name}", _RETRY_AFTER_FAILED_SWAP_S
+                )
+        finally:
+            target.awaiting_gpu = False  # from here on its GPU time counts again
         if not await self._wake(target, take_slot=True):
             raise UnavailableError(
                 f"model {target.name} failed to wake", _RETRY_AFTER_FAILED_SWAP_S
@@ -511,6 +514,7 @@ class Manager:
                         return model
                     if isinstance(verdict, _Swap):
                         swap = verdict
+                        swap.target.awaiting_gpu = bool(swap.to_sleep)
                         swap.target.state = State.WAKING
                         for other in swap.to_sleep:
                             other.state = State.SLEEPING
