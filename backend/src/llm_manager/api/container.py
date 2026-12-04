@@ -10,7 +10,9 @@ from llm_manager.services.access_tokens import AccessTokenService
 from llm_manager.services.api_keys import ApiKeyService
 from llm_manager.services.audit import AuditService
 from llm_manager.services.containers import ContainerService
+from llm_manager.services.fit import FitService
 from llm_manager.services.login import LoginService
+from llm_manager.services.model_files import ModelFilesReader
 from llm_manager.services.models import ModelService
 from llm_manager.services.overview import OverviewService
 from llm_manager.services.recorder import Recorder
@@ -39,6 +41,7 @@ class Container:
     servers: ServerService
     models: ModelService
     containers: ContainerService
+    fit: FitService
     verify: VerifyService
     access_tokens: AccessTokenService
     api_keys: ApiKeyService
@@ -69,6 +72,7 @@ def build_container(
         servers=ServerService(audit, hub),
         models=models,
         containers=containers,
+        fit=FitService(manager, containers, ModelFilesReader(http)),
         verify=VerifyService(containers, audit, settings.vllm_image),
         access_tokens=AccessTokenService(audit),
         api_keys=ApiKeyService(audit),

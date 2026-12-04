@@ -45,6 +45,14 @@
 .finding.error { border-left-color: var(--rose); }
 .finding.ok { border-left-color: var(--foam); }
 
+/* the "Will it fit?" page: the question beside the answer */
+.fit-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.fit-grid > * { min-width: 0; }
+@media (max-width: 1000px) { .fit-grid { grid-template-columns: minmax(0, 1fr); } }
+.fit { display: grid; gap: 12px; min-width: 0; font-size: 14px; line-height: 1.5; }
+.fit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fit-part { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--hair); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+
 /* New event kinds in the timeline */
 .timeline .d.resumed, .timeline .d.auto_restart { background: var(--foam); }
 .timeline .d.restart_gave_up, .timeline .d.restart_failed, .timeline .d.alert_model_down, .timeline .d.alert_agent_offline, .timeline .d.alert_delivery_failed { background: var(--rose); }

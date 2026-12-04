@@ -22,7 +22,7 @@ Containers are made from one vLLM image (the build whose /sleep aborts running r
 
 ## RAM at least as large as the GPU memory
 
-A sleeping model keeps its weights in the server's RAM, up to the memory it used on the GPU. Keep RAM at least as large as the total GPU memory so several models can sleep at once.
+A sleeping model keeps a copy of its weights in the server's RAM, and it takes more than the weights themselves: with vLLM 0.10.2 plan about twice the size of the model files plus 3 GB for each model. This check is only the minimum; how many models can sleep at once depends on their sizes (see docs/CAPACITY.md).
 
 ## At least 50 GB free for the model cache
 

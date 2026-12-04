@@ -5,6 +5,7 @@ import type { IconName } from "./components/Icon";
 import { Account } from "./features/account/Account";
 import { Connect } from "./features/connect/Connect";
 import { Audit } from "./features/audit/Audit";
+import { Fit } from "./features/fit/Fit";
 import { History } from "./features/history/History";
 import { Live } from "./features/live/Live";
 import { Mcp } from "./features/mcp/Mcp";
@@ -38,6 +39,7 @@ export const PAGES: readonly DashboardPage[] = [
   { path: "/live", title: "Live status", icon: "activity", nav: true, group: "Fleet", view: <Live /> },
   { path: "/servers", title: "Servers", icon: "server", admin: true, nav: true, group: "Fleet", view: <Servers /> },
   { path: "/models", title: "Models", icon: "cube", admin: true, nav: true, group: "Fleet", view: <Models /> },
+  { path: "/fit", title: "Will it fit?", icon: "gauge", admin: true, nav: true, group: "Fleet", view: <Fit /> },
   { path: "/usage", title: "Usage", icon: "chart", admin: true, nav: true, group: "Activity", view: <Usage /> },
   { path: "/history", title: "History", icon: "clock", nav: true, group: "Activity", view: <History /> },
   { path: "/api-keys", title: "API keys", icon: "key", admin: true, nav: true, group: "Developers", view: <ApiKeys /> },

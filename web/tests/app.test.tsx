@@ -118,7 +118,7 @@ describe("roles", () => {
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Sections" });
     for (const shown of ["Overview", "Live status", "History", "Connect", "Account"]) expect(within(nav).getByRole("link", { name: shown })).toBeInTheDocument();
-    for (const hidden of ["Servers", "Models", "Usage", "API keys", "MCP", "Users", "Audit"]) expect(within(nav).queryByRole("link", { name: hidden })).not.toBeInTheDocument();
+    for (const hidden of ["Servers", "Models", "Will it fit?", "Usage", "API keys", "MCP", "Users", "Audit"]) expect(within(nav).queryByRole("link", { name: hidden })).not.toBeInTheDocument();
   });
 
   it("sends a viewer who opens an admin address to the overview", async () => {

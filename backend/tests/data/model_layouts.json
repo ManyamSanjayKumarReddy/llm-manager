@@ -1,0 +1,601 @@
+{
+ "Qwen/Qwen2.5-7B-Instruct-AWQ": {
+  "config": {
+   "model_type": "qwen2",
+   "num_hidden_layers": 28,
+   "num_attention_heads": 28,
+   "num_key_value_heads": 4,
+   "hidden_size": 3584,
+   "max_position_embeddings": 32768,
+   "torch_dtype": "float16",
+   "quantization_config": {
+    "quant_method": "awq"
+   }
+  },
+  "layer": {
+   "mlp.down_proj.qweight": [
+    "I32",
+    [
+     18944,
+     448
+    ]
+   ],
+   "mlp.down_proj.qzeros": [
+    "I32",
+    [
+     148,
+     448
+    ]
+   ],
+   "mlp.gate_proj.qweight": [
+    "I32",
+    [
+     3584,
+     2368
+    ]
+   ],
+   "mlp.gate_proj.qzeros": [
+    "I32",
+    [
+     28,
+     2368
+    ]
+   ],
+   "mlp.up_proj.qweight": [
+    "I32",
+    [
+     3584,
+     2368
+    ]
+   ],
+   "mlp.up_proj.qzeros": [
+    "I32",
+    [
+     28,
+     2368
+    ]
+   ],
+   "self_attn.k_proj.qweight": [
+    "I32",
+    [
+     3584,
+     64
+    ]
+   ],
+   "self_attn.k_proj.qzeros": [
+    "I32",
+    [
+     28,
+     64
+    ]
+   ],
+   "self_attn.o_proj.qweight": [
+    "I32",
+    [
+     3584,
+     448
+    ]
+   ],
+   "self_attn.o_proj.qzeros": [
+    "I32",
+    [
+     28,
+     448
+    ]
+   ],
+   "self_attn.q_proj.qweight": [
+    "I32",
+    [
+     3584,
+     448
+    ]
+   ],
+   "self_attn.q_proj.qzeros": [
+    "I32",
+    [
+     28,
+     448
+    ]
+   ],
+   "self_attn.v_proj.qweight": [
+    "I32",
+    [
+     3584,
+     64
+    ]
+   ],
+   "self_attn.v_proj.qzeros": [
+    "I32",
+    [
+     28,
+     64
+    ]
+   ],
+   "input_layernorm.weight": [
+    "F16",
+    [
+     3584
+    ]
+   ],
+   "mlp.down_proj.scales": [
+    "F16",
+    [
+     148,
+     3584
+    ]
+   ],
+   "mlp.gate_proj.scales": [
+    "F16",
+    [
+     28,
+     18944
+    ]
+   ],
+   "mlp.up_proj.scales": [
+    "F16",
+    [
+     28,
+     18944
+    ]
+   ],
+   "post_attention_layernorm.weight": [
+    "F16",
+    [
+     3584
+    ]
+   ],
+   "self_attn.k_proj.bias": [
+    "F16",
+    [
+     512
+    ]
+   ],
+   "self_attn.k_proj.scales": [
+    "F16",
+    [
+     28,
+     512
+    ]
+   ],
+   "self_attn.o_proj.scales": [
+    "F16",
+    [
+     28,
+     3584
+    ]
+   ],
+   "self_attn.q_proj.bias": [
+    "F16",
+    [
+     3584
+    ]
+   ],
+   "self_attn.q_proj.scales": [
+    "F16",
+    [
+     28,
+     3584
+    ]
+   ],
+   "self_attn.v_proj.bias": [
+    "F16",
+    [
+     512
+    ]
+   ],
+   "self_attn.v_proj.scales": [
+    "F16",
+    [
+     28,
+     512
+    ]
+   ]
+  },
+  "other": {
+   "model.embed_tokens.weight": [
+    "F16",
+    [
+     152064,
+     3584
+    ]
+   ],
+   "lm_head.weight": [
+    "F16",
+    [
+     152064,
+     3584
+    ]
+   ],
+   "model.norm.weight": [
+    "F16",
+    [
+     3584
+    ]
+   ]
+  }
+ },
+ "Qwen/Qwen2.5-14B-Instruct-AWQ": {
+  "config": {
+   "model_type": "qwen2",
+   "num_hidden_layers": 48,
+   "num_attention_heads": 40,
+   "num_key_value_heads": 8,
+   "hidden_size": 5120,
+   "max_position_embeddings": 32768,
+   "torch_dtype": "float16",
+   "quantization_config": {
+    "quant_method": "awq"
+   }
+  },
+  "layer": {
+   "mlp.down_proj.qweight": [
+    "I32",
+    [
+     13824,
+     640
+    ]
+   ],
+   "mlp.down_proj.qzeros": [
+    "I32",
+    [
+     108,
+     640
+    ]
+   ],
+   "mlp.gate_proj.qweight": [
+    "I32",
+    [
+     5120,
+     1728
+    ]
+   ],
+   "mlp.gate_proj.qzeros": [
+    "I32",
+    [
+     40,
+     1728
+    ]
+   ],
+   "mlp.up_proj.qweight": [
+    "I32",
+    [
+     5120,
+     1728
+    ]
+   ],
+   "mlp.up_proj.qzeros": [
+    "I32",
+    [
+     40,
+     1728
+    ]
+   ],
+   "self_attn.k_proj.qweight": [
+    "I32",
+    [
+     5120,
+     128
+    ]
+   ],
+   "self_attn.k_proj.qzeros": [
+    "I32",
+    [
+     40,
+     128
+    ]
+   ],
+   "self_attn.o_proj.qweight": [
+    "I32",
+    [
+     5120,
+     640
+    ]
+   ],
+   "self_attn.o_proj.qzeros": [
+    "I32",
+    [
+     40,
+     640
+    ]
+   ],
+   "self_attn.q_proj.qweight": [
+    "I32",
+    [
+     5120,
+     640
+    ]
+   ],
+   "self_attn.q_proj.qzeros": [
+    "I32",
+    [
+     40,
+     640
+    ]
+   ],
+   "self_attn.v_proj.qweight": [
+    "I32",
+    [
+     5120,
+     128
+    ]
+   ],
+   "self_attn.v_proj.qzeros": [
+    "I32",
+    [
+     40,
+     128
+    ]
+   ],
+   "input_layernorm.weight": [
+    "F16",
+    [
+     5120
+    ]
+   ],
+   "mlp.down_proj.scales": [
+    "F16",
+    [
+     108,
+     5120
+    ]
+   ],
+   "mlp.gate_proj.scales": [
+    "F16",
+    [
+     40,
+     13824
+    ]
+   ],
+   "mlp.up_proj.scales": [
+    "F16",
+    [
+     40,
+     13824
+    ]
+   ],
+   "post_attention_layernorm.weight": [
+    "F16",
+    [
+     5120
+    ]
+   ],
+   "self_attn.k_proj.bias": [
+    "F16",
+    [
+     1024
+    ]
+   ],
+   "self_attn.k_proj.scales": [
+    "F16",
+    [
+     40,
+     1024
+    ]
+   ],
+   "self_attn.o_proj.scales": [
+    "F16",
+    [
+     40,
+     5120
+    ]
+   ],
+   "self_attn.q_proj.bias": [
+    "F16",
+    [
+     5120
+    ]
+   ],
+   "self_attn.q_proj.scales": [
+    "F16",
+    [
+     40,
+     5120
+    ]
+   ],
+   "self_attn.v_proj.bias": [
+    "F16",
+    [
+     1024
+    ]
+   ],
+   "self_attn.v_proj.scales": [
+    "F16",
+    [
+     40,
+     1024
+    ]
+   ]
+  },
+  "other": {
+   "model.embed_tokens.weight": [
+    "F16",
+    [
+     152064,
+     5120
+    ]
+   ],
+   "lm_head.weight": [
+    "F16",
+    [
+     152064,
+     5120
+    ]
+   ],
+   "model.norm.weight": [
+    "F16",
+    [
+     5120
+    ]
+   ]
+  }
+ },
+ "openai/gpt-oss-20b": {
+  "config": {
+   "model_type": "gpt_oss",
+   "num_hidden_layers": 24,
+   "num_attention_heads": 64,
+   "num_key_value_heads": 8,
+   "head_dim": 64,
+   "hidden_size": 2880,
+   "max_position_embeddings": 131072,
+   "quantization_config": {
+    "quant_method": "mxfp4"
+   }
+  },
+  "layer": {
+   "input_layernorm.weight": [
+    "BF16",
+    [
+     2880
+    ]
+   ],
+   "mlp.experts.down_proj_bias": [
+    "BF16",
+    [
+     32,
+     2880
+    ]
+   ],
+   "mlp.experts.gate_up_proj_bias": [
+    "BF16",
+    [
+     32,
+     5760
+    ]
+   ],
+   "mlp.router.bias": [
+    "BF16",
+    [
+     32
+    ]
+   ],
+   "mlp.router.weight": [
+    "BF16",
+    [
+     32,
+     2880
+    ]
+   ],
+   "post_attention_layernorm.weight": [
+    "BF16",
+    [
+     2880
+    ]
+   ],
+   "self_attn.k_proj.bias": [
+    "BF16",
+    [
+     512
+    ]
+   ],
+   "self_attn.k_proj.weight": [
+    "BF16",
+    [
+     512,
+     2880
+    ]
+   ],
+   "self_attn.o_proj.bias": [
+    "BF16",
+    [
+     2880
+    ]
+   ],
+   "self_attn.o_proj.weight": [
+    "BF16",
+    [
+     2880,
+     4096
+    ]
+   ],
+   "self_attn.q_proj.bias": [
+    "BF16",
+    [
+     4096
+    ]
+   ],
+   "self_attn.q_proj.weight": [
+    "BF16",
+    [
+     4096,
+     2880
+    ]
+   ],
+   "self_attn.sinks": [
+    "BF16",
+    [
+     64
+    ]
+   ],
+   "self_attn.v_proj.bias": [
+    "BF16",
+    [
+     512
+    ]
+   ],
+   "self_attn.v_proj.weight": [
+    "BF16",
+    [
+     512,
+     2880
+    ]
+   ],
+   "mlp.experts.down_proj_blocks": [
+    "U8",
+    [
+     32,
+     2880,
+     90,
+     16
+    ]
+   ],
+   "mlp.experts.down_proj_scales": [
+    "U8",
+    [
+     32,
+     2880,
+     90
+    ]
+   ],
+   "mlp.experts.gate_up_proj_blocks": [
+    "U8",
+    [
+     32,
+     5760,
+     90,
+     16
+    ]
+   ],
+   "mlp.experts.gate_up_proj_scales": [
+    "U8",
+    [
+     32,
+     5760,
+     90
+    ]
+   ]
+  },
+  "other": {
+   "lm_head.weight": [
+    "BF16",
+    [
+     201088,
+     2880
+    ]
+   ],
+   "model.embed_tokens.weight": [
+    "BF16",
+    [
+     201088,
+     2880
+    ]
+   ],
+   "model.norm.weight": [
+    "BF16",
+    [
+     2880
+    ]
+   ]
+  }
+ }
+}

@@ -32,7 +32,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); setCsr
 describe("addresses", () => {
   it("are real paths, never hashes", () => {
     for (const p of PAGES) expect(p.path).toMatch(/^\/[a-z-]+(\/[a-z-]+)?$/);
-    expect(PAGES.map((p) => p.path)).toEqual(["/overview", "/live", "/servers", "/models", "/usage", "/history", "/api-keys", "/connect", "/mcp", "/users", "/scheduling", "/audit", "/account"]);
+    expect(PAGES.map((p) => p.path)).toEqual(["/overview", "/live", "/servers", "/models", "/fit", "/usage", "/history", "/api-keys", "/connect", "/mcp", "/users", "/scheduling", "/audit", "/account"]);
   });
 
   it("ignore a trailing slash", () => {
@@ -59,7 +59,7 @@ describe("moving around", () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Sections" });
-    const expected = { Overview: "/overview", "Live status": "/live", Servers: "/servers", Models: "/models", Usage: "/usage", History: "/history", "API keys": "/api-keys", Connect: "/connect", MCP: "/mcp", Users: "/users", Scheduling: "/scheduling", Audit: "/audit", Account: "/account" };
+    const expected = { Overview: "/overview", "Live status": "/live", Servers: "/servers", Models: "/models", "Will it fit?": "/fit", Usage: "/usage", History: "/history", "API keys": "/api-keys", Connect: "/connect", MCP: "/mcp", Users: "/users", Scheduling: "/scheduling", Audit: "/audit", Account: "/account" };
     for (const [label, href] of Object.entries(expected)) {
       expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", href);
     }
@@ -83,7 +83,7 @@ describe("moving around", () => {
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Sections" });
     expect(within(nav).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Fleet", "Activity", "Developers", "Admin"]);
-    expect(within(within(nav).getByRole("group", { name: "Fleet" })).getAllByRole("link").map((l) => l.textContent)).toEqual(["Live status", "Servers", "Models"]);
+    expect(within(within(nav).getByRole("group", { name: "Fleet" })).getAllByRole("link").map((l) => l.textContent)).toEqual(["Live status", "Servers", "Models", "Will it fit?"]);
 
     const toggle = screen.getByRole("button", { name: "Navigation" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");

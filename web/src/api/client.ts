@@ -10,6 +10,8 @@ import type {
   ContainerLogs,
   CreatedAccessToken,
   CreatedApiKey,
+  FitRequest,
+  FitResult,
   HostStats,
   ManagedModel,
   ModelChanges,
@@ -197,6 +199,7 @@ export const api = {
 
   verifyServer: (server: string) => request<VerifyResult>("POST", `/api/servers/${id(server)}/verify`),
   requirements: () => request<Requirement[]>("GET", "/api/requirements"),
+  checkFit: (server: string, wanted: FitRequest) => request<FitResult>("POST", `/api/servers/${id(server)}/fit`, wanted),
   hostStats: (server: string) => request<HostStats>("GET", `/api/servers/${id(server)}/host`),
   containers: (server: string, q: ListQuery) => request<Page<Container>>("GET", `/api/servers/${id(server)}/containers${query(q)}`),
   preflight: (server: string, check: { port: number; gpus: number[]; name?: string; memoryShare: number }) =>

@@ -162,7 +162,7 @@ Based on general knowledge of these products, not a fresh hands-on comparison. C
 
 ## 6. Honest limits
 
-- **CPU RAM is the capacity limit.** A sleeping model keeps its weights in RAM. On the shared 61 GiB server, one sleeping model cost about 17 GiB plus about 11 GiB container overhead, so only one more fits. Plan RAM per GPU server before adding models.
+- **CPU RAM is the capacity limit.** A sleeping model keeps a copy of its weights in RAM that takes more than the weights themselves: on an L4 server, three models with 5, 9 and 13 GB of files held 13, 19 and 29 GB. Plan RAM per GPU server before adding models (see `CAPACITY.md`).
 - **vLLM only**, and it must have sleep mode (the 0.10.2 patched image is the supported default).
 - **Wakeful must run as a single process** (the agent connections live in memory).
 - **Not yet verified:** the agent has never run with the NVIDIA runtime on the production servers (rehearsed on a cloud box only); the wake time of larger models and slower RAM has not been measured; sleep with every GPU type is not verified (checked on RTX 4090, RTX PRO 4500 Blackwell, two 5060 Ti, two 4060 Ti servers and an L4).

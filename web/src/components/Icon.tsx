@@ -14,6 +14,7 @@ const PATHS = {
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   inbox: "M4 13l3-8h10l3 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5",
   activity: "M3 12h4l3-7 4 14 3-7h4",
+  gauge: "M4 18a8 8 0 1 1 16 0M12 18l4-5",
   shield: "M12 3 5 6v6c0 4.400 3 7.300 7 9 4-1.700 7-4.600 7-9V6z",
   play: "M7 5v14l11-7z",
   stop: "M6 6h12v12H6z",

@@ -167,6 +167,13 @@ for sleeping models, free disk for the model cache, a way out to Hugging Face, a
 **Verify** checks a connected server against that list and says what to fix. The page and the checks read the same list in
 `backend/src/llm_manager/core/requirements.py`; a test fails if the document is out of date.
 
+## How many models fit
+
+[`docs/CAPACITY.md`](docs/CAPACITY.md) has the two checks (GPU memory for each model, server RAM for all of them) and
+the measurements behind them. The **Will it fit?** page runs them for a Hugging Face model against a server that has
+an agent, without starting anything. What it can and cannot tell:
+[`docs/ESTIMATOR-PLAN.md`](docs/ESTIMATOR-PLAN.md).
+
 ## Not built yet
 
 - Single sign-on (people sign in with a password; there is no SAML or OIDC).
@@ -177,8 +184,8 @@ for sleeping models, free disk for the model cache, a way out to Hugging Face, a
 
 ## Not verified on real hardware yet
 
-Sleep mode with tensor parallelism 2 and Blackwell (RTX 5060 Ti) GPUs; Qwen3-VL-8B (needs a newer vLLM image);
-`--gpu-memory-utilization` tuning. The cloud test (one Ada GPU) measured a 0.75 s wake and about 1.3 GB used while asleep.
+Sleep mode with tensor parallelism 2 and Blackwell (RTX 5060 Ti) GPUs; Qwen3-VL-8B (needs a newer vLLM image).
+GPU memory share and sleeping RAM have been measured on one L4 only (see [`docs/CAPACITY.md`](docs/CAPACITY.md)).
 
 ## Notes
 

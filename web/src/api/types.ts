@@ -482,3 +482,52 @@ export interface HostStats {
   cpu_count: number;
   load_1m: number;
 }
+
+export type FitVerdict = "fits" | "close" | "unknown" | "does_not_fit";
+export type FitTrust = "measured" | "calibrated" | "estimated" | "unsupported";
+
+/** A model and its settings, to be checked against a server before it is created. */
+export interface FitRequest {
+  model: string;
+  image: string;
+  gpus: number[];
+  max_model_len: number;
+  max_num_seqs: number;
+  memory_share: number;
+  extra_args: string;
+  /** For a gated model: used once, not stored. */
+  hf_token?: string;
+}
+
+/** Whether a model fits, with the working. Memory figures are bytes. */
+export interface FitResult {
+  verdict: FitVerdict;
+  server: string;
+  gpu_name: string;
+  gpu_total: number;
+  sharing: string[];
+  weight_files: number;
+  gpu: {
+    verdict: FitVerdict;
+    label: FitTrust;
+    weights: number;
+    runtime: number;
+    kv_room: number;
+    bytes_per_token: number;
+    kv_tokens: number;
+    safe_kv_tokens: number;
+    all_requests_fit: boolean;
+    full_length_requests: number;
+    longest_context: number;
+  } | null;
+  ram: {
+    verdict: FitVerdict;
+    label: FitTrust;
+    expected: number;
+    high: number;
+    available: number | null;
+    left: number | null;
+  } | null;
+  notes: string[];
+  suggestion: { max_model_len: number; memory_share: number } | null;
+}
