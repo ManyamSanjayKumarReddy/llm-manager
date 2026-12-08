@@ -162,7 +162,11 @@ async def test_a_large_request_is_split_and_put_back_together(make_rig: RigFacto
     answer = await rig.stack.chat(key, "a", messages=[{"role": "user", "content": big}])
     assert answer.status_code == 200
     assert rig.stack.fakes["a"].last_body["messages"][0]["content"] == big
-    last = max(f["id"] for f in agent.received if f["t"] == "req" and f["port"] == PORTS["a"])
+    last = max(  # the chat request, not a health check that came after it
+        f["id"]
+        for f in agent.received
+        if f["t"] == "req" and f["port"] == PORTS["a"] and f["path"].endswith("/chat/completions")
+    )
     frames = [f for f in agent.received if f["t"] == "data" and f["id"] == last]
     assert len(frames) >= 3  # the body travelled in several frames
 

@@ -24,7 +24,8 @@
 .daily .col { position: relative; flex: 1 1 0; min-width: 2px; height: 100%; display: flex; flex-direction: column-reverse; gap: 2px; padding: 0; border: 0; background: none; cursor: default; }
 .daily .col:hover, .daily .col:focus-visible { background: rgba(255, 255, 255, 0.05); outline: none; }
 .daily .seg { width: 100%; border-radius: 3px 3px 0 0; min-height: 0; }
-.daily .x { grid-column: 2; display: flex; justify-content: space-between; font: 12px var(--font-sans); color: var(--faint); padding-top: 6px; }
+.daily .x { grid-column: 2; position: relative; height: 22px; font: 12px var(--font-sans); color: var(--faint); }
+.daily .x span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
 
 .share { display: grid; gap: 4px; min-width: 120px; }
 .share .track { height: 6px; border-radius: 3px; background: var(--hair); overflow: hidden; display: flex; gap: 2px; }

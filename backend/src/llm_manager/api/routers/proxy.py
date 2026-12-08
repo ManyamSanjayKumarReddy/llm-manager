@@ -35,6 +35,7 @@ router = APIRouter(prefix="/v1", tags=["openai-compatible"])
 
 _BAD_GATEWAY = 502
 _STOPPED = 503
+_GATEWAY_FAILURES = frozenset({502, 503, 504})  # the container may be gone: check it
 _HTTP_ERROR = 400
 _RETRY_AFTER_STOPPED_S = 15
 _STOPPED_MESSAGE = "stopped so a higher-priority model could use the GPU; retry shortly"
@@ -219,6 +220,7 @@ class _Call:
             await self._close(stop, upstream)
             self.finish(None, aborted=True)
             self.manager.record_result(model, None)
+            self.manager.suspect(model)
             raise _GatewayError(f"backend error: {exc}") from exc
         except BaseException:
             await self._close(stop, upstream)
@@ -226,6 +228,8 @@ class _Call:
             raise
         if count:
             self.manager.record_result(model, upstream.status_code)
+        if upstream.status_code in _GATEWAY_FAILURES:  # a proxy in front of a dead container
+            self.manager.suspect(model)
         return _Opened(
             upstream,
             chunks,

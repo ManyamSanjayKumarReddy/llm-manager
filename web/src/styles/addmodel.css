@@ -36,6 +36,8 @@ button.step-btn:hover .step-label { color: var(--bone); }
 .stepper .dot { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--hair-strong); font: 12px var(--font-sans); }
 .stepper li[aria-current="step"] .dot { background: var(--tide); border-color: transparent; color: #04121c; font-weight: 700; }
 .stepper li.done .dot { background: rgba(126, 226, 200, 0.15); border-color: rgba(126, 226, 200, 0.5); color: var(--foam); }
+.stepper li.done.fix { border-bottom-color: rgba(255, 122, 144, 0.6); }
+.stepper li.done.fix .dot { background: rgba(255, 122, 144, 0.12); border-color: rgba(255, 122, 144, 0.5); color: var(--rose); font-weight: 700; }
 .step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {
   .stepper { display: flex; padding: 0 16px; gap: 4px; }

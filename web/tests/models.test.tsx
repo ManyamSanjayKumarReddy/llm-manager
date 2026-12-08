@@ -373,6 +373,22 @@ describe("Models screen", () => {
     expect(within(dialog).getByLabelText("Hugging Face model")).toHaveValue("openai/x"); // nothing was lost
   });
 
+  it("marks a passed step that a later step broke, instead of ticking it", async () => {
+    withModels([row("alpha")]); // served as "org/alpha"
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /Add model/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Hugging Face model"), "openai/x");
+    await user.clear(within(dialog).getByLabelText("Port on that server")); // 8025 is alpha's
+    await user.type(within(dialog).getByLabelText("Port on that server"), "9100");
+    await next(user, 4); // to Advanced
+    expect(within(dialog).getByRole("button", { name: "Back to Model" })).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Extra vLLM arguments"), "--served-model-name org/alpha");
+    expect(within(dialog).getByRole("button", { name: "Back to Model: needs a fix" })).toHaveTextContent("!");
+    expect(within(dialog).getByRole("button", { name: "Back to Access" })).toBeInTheDocument(); // still fine
+  });
+
   it("can skip straight to the command once everything is valid", async () => {
     withModels([]);
     const user = userEvent.setup();

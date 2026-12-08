@@ -84,7 +84,7 @@ async def test_gpu_time_is_written_down_and_reported(make_stack: StackFactory) -
 
     async def written() -> bool:
         rows = await GpuTimeHourly.filter(model="a")  # two only if the hour turned meanwhile
-        return sum(row.awake_ms for row in rows) >= 550
+        return bool(sum(row.awake_ms for row in rows) >= 550)
 
     await eventually(written)
     client = await stack.login()

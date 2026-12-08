@@ -274,6 +274,8 @@ class ContainerService:
             )
         if body.register_as is not None:
             await self._models.ensure_name_free(body.register_as.name, body.register_as.served_name)
+        # A model awake on these GPUs would make the new container run out of memory while it loads.
+        await self._manager.make_room(server_name, body.gpus, action="create this container")
         raw = await agent.call(
             "POST", "/containers", json=self._payload(body), change=True, long=True
         )
@@ -302,6 +304,9 @@ class ContainerService:
                 actor=actor,
                 ip=ip,
             )
+            runtime = self._manager.models.get(model.name)
+            if runtime is not None and runtime.state is State.DOWN:  # not answering yet: loading
+                self._manager.begin_loading(model.name)
         return self._out(raw, model)
 
     async def _change(
@@ -318,9 +323,25 @@ class ContainerService:
         model = await self._backing_model(server, container, current.get("port"))
         if model is not None and verb in {"stop", "restart"}:
             self._manager.require_quiet(model.name, verb)
-        raw: dict[str, Any] = await agent.call(
-            "POST", f"/containers/{container}/{verb}", change=True
-        )
+        loads = verb in {"start", "restart"}
+        if loads:  # a model awake on its GPUs would make it run out of memory while it loads
+            gpus = current.get("gpus") or (sorted(model.gpus) if model is not None else [])
+            await self._manager.make_room(
+                server_name,
+                [int(g) for g in gpus],
+                action=f"{verb} {container}",
+                keep=model.name if model is not None else None,
+            )
+            if model is not None and model.name in self._manager.models:
+                self._manager.begin_loading(model.name)
+        try:
+            raw: dict[str, Any] = await agent.call(
+                "POST", f"/containers/{container}/{verb}", change=True
+            )
+        except BaseException:
+            if loads and model is not None:
+                self._manager.end_loading(model.name)
+            raise
         await self._audit.record(
             actor, f"container.{verb}", target=f"{server_name}/{container}", ip=ip
         )

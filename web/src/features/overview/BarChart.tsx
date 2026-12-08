@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { tickAt } from "../../lib/chart";
+
 export interface Bar {
   key: string;
   /** Under the axis. */
@@ -27,7 +29,7 @@ export function BarChart({ title, note, bars, series, format }: Props) {
   const peak = Math.max(0, ...bars.map(total));
   const shown = bars.find((b) => b.key === active) ?? [...bars].reverse().find((b) => total(b) > 0);
   const everyNth = Math.max(1, Math.ceil(bars.length / 4));
-  const ticks = bars.filter((_, i) => (bars.length - 1 - i) % everyNth === 0);
+  const ticks = bars.flatMap((bar, i) => ((bars.length - 1 - i) % everyNth === 0 ? [{ bar, at: tickAt(i, bars.length) }] : []));
 
   return (
     <section className="surface stack chart-card">
@@ -52,7 +54,7 @@ export function BarChart({ title, note, bars, series, format }: Props) {
                 </button>
               ))}
             </div>
-            <div className="x" aria-hidden="true">{ticks.map((b) => <span key={b.key}>{b.label}</span>)}</div>
+            <div className="x" aria-hidden="true">{ticks.map(({ bar, at }) => <span key={bar.key} style={{ left: at }}>{bar.label}</span>)}</div>
           </div>
         </>
       )}

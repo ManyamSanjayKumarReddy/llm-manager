@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { UsageDay } from "../../api/types";
+import { tickAt } from "../../lib/chart";
 import { compact, dayLabel, exact } from "../../lib/format";
 
 export function Legend() {
@@ -18,7 +19,7 @@ export function DailyChart({ daily, label }: { daily: UsageDay[]; label: string 
   const peak = Math.max(1, ...daily.map((d) => d.total_tokens));
   const shown = active ?? daily.at(-1);
   const everyNth = Math.max(1, Math.ceil(daily.length / 6));
-  const ticks = daily.filter((_, i) => i % everyNth === 0 || i === daily.length - 1);
+  const ticks = daily.flatMap((d, i) => (i % everyNth === 0 || i === daily.length - 1 ? [{ d, at: tickAt(i, daily.length) }] : []));
 
   return (
     <div className="stack">
@@ -49,7 +50,7 @@ export function DailyChart({ daily, label }: { daily: UsageDay[]; label: string 
             </button>
           ))}
         </div>
-        <div className="x" aria-hidden="true">{ticks.map((d) => <span key={d.day}>{dayLabel(d.day)}</span>)}</div>
+        <div className="x" aria-hidden="true">{ticks.map(({ d, at }) => <span key={d.day} style={{ left: at }}>{dayLabel(d.day)}</span>)}</div>
       </div>
       <details className="as-table">
         <summary>Show as a table</summary>

@@ -273,3 +273,66 @@ async def test_a_request_for_a_really_down_model_is_still_refused_at_once(
     started = time.monotonic()
     assert (await stack.chat(await stack.api_key(), "a")).status_code == 503
     assert time.monotonic() - started < 2.0
+
+
+async def test_an_awake_model_whose_container_stops_is_marked_down(
+    make_stack: StackFactory,
+) -> None:
+    """It never goes idle under traffic, so the idle sleep would never notice (2026-12-03)."""
+    stack = await make_stack()
+    token = await stack.api_key()
+    assert (await stack.chat(token, "a")).status_code == 200
+    assert model_state(stack, "a") == "awake"
+    stack.dispatch.down.add(PORTS["a"])  # the engine crashed and took the container with it
+    await eventually(_is(stack, "a", "down"), timeout_s=4.0)
+    assert "a" in _kinds(stack, "went_down")
+    assert (await stack.chat(token, "a")).status_code == 503  # a clean 503 at once
+    stack.dispatch.down.discard(PORTS["a"])  # restarted: comes up and is adopted
+    await eventually(_is(stack, "a", "asleep"))
+    assert (await stack.chat(token, "a")).status_code == 200
+    assert stack.ledger.violations == []
+
+
+async def test_a_failed_request_checks_an_awake_model_at_once(make_stack: StackFactory) -> None:
+    stack = await make_stack(reaper_interval_s=60)  # the sweep will not get there first
+    token = await stack.api_key()
+    assert (await stack.chat(token, "a")).status_code == 200
+    stack.dispatch.down.add(PORTS["a"])
+    assert (await stack.chat(token, "a")).status_code >= 500  # the request itself fails
+    await eventually(_is(stack, "a", "down"), timeout_s=3.0)
+    assert "a" in _kinds(stack, "went_down")
+
+
+async def test_one_missed_check_does_not_mark_an_awake_model_down(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack()
+    token = await stack.api_key()
+    assert (await stack.chat(token, "a")).status_code == 200
+    fake = stack.fakes["a"]
+    fake.fail_is_sleeping = 1
+
+    async def missed() -> bool:
+        return fake.fail_is_sleeping == 0
+
+    await eventually(missed, timeout_s=4.0)
+    await asyncio.sleep(0.3)  # time for the retries
+    assert model_state(stack, "a") == "awake"
+    assert "a" not in _kinds(stack, "went_down")
+
+
+async def test_a_model_wrongly_marked_down_while_serving_is_not_put_to_sleep(
+    make_stack: StackFactory,
+) -> None:
+    """Coming back with requests still running on it, it must stay awake: sleeping kills them."""
+    stack = await make_stack(reaper_interval_s=60)
+    manager = stack.container.manager
+    model = await manager.acquire("a")  # a request is running
+    assert model.state is State.AWAKE
+    model.state = State.DOWN
+    model.checked_at = float("-inf")
+    await manager.reap_once()  # finds the container fine and awake
+    assert model.state is State.AWAKE
+    assert not stack.fakes["a"].sleeping
+    manager.release(model)
+    assert stack.ledger.violations == []

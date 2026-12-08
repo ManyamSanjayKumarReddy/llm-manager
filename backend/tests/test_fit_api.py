@@ -8,7 +8,7 @@ from llm_manager.core.errors import InvalidInputError
 from llm_manager.core.fit import ModelFiles
 from llm_manager.engine import State
 from llm_manager.services.fit import vllm_version
-from tests.conftest import Stack, StackFactory
+from tests.conftest import PORTS, Stack, StackFactory, eventually, model_state
 from tests.fakes import FakeAgent
 from tests.test_containers import admin, with_agent
 from tests.test_fit import GPT, Q14, files
@@ -122,6 +122,7 @@ async def test_memory_somebody_else_holds_is_noticed(make_stack: StackFactory) -
 
 async def test_an_awake_neighbour_only_has_to_sleep_first(make_stack: StackFactory) -> None:
     stack, client, _, _ = await server(make_stack, used=20000)
+    stack.fakes["b"].sleeping = False  # really awake: Wakeful checks awake models
     stack.container.manager.models["b"].state = State.AWAKE
     answer = await fit(client, gpus=[0])
     assert answer["sharing"] == ["a", "b"]
@@ -133,7 +134,12 @@ async def test_a_model_that_is_not_running_makes_the_ram_uncertain(
     make_stack: StackFactory,
 ) -> None:
     stack, client, _, _ = await server(make_stack)
-    stack.container.manager.models["c"].state = State.DOWN
+    stack.dispatch.down.add(PORTS["c"])  # its container stopped
+
+    async def down() -> bool:
+        return model_state(stack, "c") == "down"
+
+    await eventually(down)
     answer = await fit(client)
     assert (answer["verdict"], answer["ram"]["verdict"]) == ("close", "close")
     assert any("RAM is not counted: c" in note for note in answer["notes"])

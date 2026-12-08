@@ -166,17 +166,22 @@ export function AddModelDialog({ registered, servers, onClose, onRegistered }: P
     <>
       <ModalHeader title="Add a model" subtitle={SUBTITLES[step]} onClose={onClose} />
       <ol className="stepper" aria-label="Progress">
-        {STEP_NAMES.map((label, i) => (
-          <li key={label} className={i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>
+        {STEP_NAMES.map((label, i) => {
+          // A step already passed can need a fix again: a later step, or a model registered
+          // meanwhile, can make its values clash. It is marked, not ticked.
+          const fix = i < step && (perStep[i]?.length ?? 0) > 0;
+          return (
+          <li key={label} className={i < step ? (fix ? "done fix" : "done") : ""} aria-current={i === step ? "step" : undefined}>
             {i < step ? (
-              <button type="button" className="step-btn" onClick={() => { goTo(i); }} aria-label={`Back to ${label}`}>
-                <span className="dot"><Icon name="check" size={13} /></span><span className="step-label">{label}</span>
+              <button type="button" className="step-btn" onClick={() => { goTo(i); }} aria-label={fix ? `Back to ${label}: needs a fix` : `Back to ${label}`}>
+                <span className="dot">{fix ? "!" : <Icon name="check" size={13} />}</span><span className="step-label">{label}</span>
               </button>
             ) : (
               <span className="step-btn"><span className="dot">{i + 1}</span><span className="step-label">{label}</span></span>
             )}
           </li>
-        ))}
+          );
+        })}
       </ol>
 
       <div className={`modal-body ${step === LAST_STEP ? "fit" : ""}`}>

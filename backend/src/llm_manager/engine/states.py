@@ -60,7 +60,7 @@ class ModelRuntime:
     awake_since: float = field(default_factory=time.monotonic)
     # Set while a higher-priority model has asked for this model's running requests to stop.
     preempt_event: asyncio.Event = field(default_factory=asyncio.Event)
-    reprobing: bool = False  # someone is already asking a DOWN model whether it is back
+    reprobing: bool = False  # someone is already asking the container whether it is (still) there
     # Why the container does not answer, when its server's agent could tell: it is still loading
     # (``starting``, shown to people as "starting") or it is not working (the reason).
     starting: bool = False
@@ -72,6 +72,10 @@ class ModelRuntime:
     gave_up: bool = False  # the attempts ran out; said once
     restarting: bool = False  # an automatic restart is in progress
     held: bool = False  # a person stopped the container: leave it alone
+    # Its container was just (re)started by Wakeful and is loading until then, unless it answers
+    # or its agent says it failed first. Models sharing its GPU stay asleep meanwhile: vLLM
+    # measures free GPU memory while it loads, so an awake neighbour makes it run out.
+    loading_until: float = float("-inf")
     # Marked WAKING, but the models in its way are still being put to sleep: the GPUs are theirs.
     awaiting_gpu: bool = False
     # Do vLLM's token counters move while this model works? Learned just before a stop, when it
@@ -124,7 +128,7 @@ class ModelRuntime:
     @property
     def shown_state(self) -> str:
         """The state people see: a container that is still loading is "starting", not "down"."""
-        if self.state is State.DOWN and self.starting:
+        if self.state is State.DOWN and (self.starting or self.loading_until > time.monotonic()):
             return "starting"
         return self.state.value
 

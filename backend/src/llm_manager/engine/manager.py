@@ -28,7 +28,7 @@ import contextlib
 import logging
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any
@@ -61,6 +61,7 @@ _QUIET_LIMIT_S = 20.0  # ... and a model still working after this long is left a
 _UNPROVEN_S = 900.0  # how long a model that may still run an earlier router's requests stays awake
 _FOUND_AWAKE = frozenset({"startup", "adopted"})  # sleeps of models we found awake, not served
 _ASLEEP_CHECK_S = 1.0  # a sleeping container is asked whether it is still there at most this often
+_AWAKE_CHECK_S = 5.0  # ... an awake one this often (a failed request asks at once)
 _DOWN_RETRIES = 2  # a failed check is repeated this many times before the model counts as down
 _DOWN_RETRY_GAP_S = 1.0  # ... this far apart (a loaded server can miss one answer)
 _REPROBE_GAP_S = 1.0  # a request for a DOWN model asks whether it is back, at most this often
@@ -68,6 +69,7 @@ _MIN_REPORTED_WAIT_S = 0.05  # shorter waits are not counted as "had to wait"
 _EXPLAIN_LIMIT_S = 8.0  # asking the server's agent why a container is silent may take this long
 _AUTO_RESTART_GAP_S = 60.0  # least time between two automatic restarts of one container
 _AUTO_RESTART_RESET_S = 600.0  # a model up this long after a restart starts counting from zero
+_LOADING_LIMIT_S = 30 * 60.0  # a (re)started container counts as loading at most this long
 _EVENT_HISTORY = 200
 _RETRY_AFTER_QUEUE_S = 10
 _RETRY_AFTER_DOWN_S = 10
@@ -86,6 +88,13 @@ def _down_detail(model: ModelRuntime) -> str:
 
 def _is_down(model: ModelRuntime) -> bool:
     return model.state is State.DOWN  # a function, so the type checker re-reads it after awaits
+
+
+def _is_loading(model: ModelRuntime, now: float) -> bool:
+    """Is the model's container loading, so that it needs its GPUs' memory although not awake?"""
+    if model.state in (State.AWAKE, State.WAKING, State.SLEEPING):
+        return False  # it holds its GPUs anyway
+    return model.loading_until > now or (model.state is State.DOWN and model.starting)
 
 
 class _Verdict(Enum):
@@ -215,6 +224,8 @@ class Manager:
             if explain:
                 await self._explain(model)
             return State.DOWN
+        if model.state is State.DOWN:
+            model.loading_until = float("-inf")  # it answers: loaded
         model.starting = False
         model.detail = None
         model.reached = True
@@ -230,6 +241,8 @@ class Manager:
                 log.debug("could not explain why %s is silent: %r", model.name, exc)
         model.starting = diagnosis.starting if diagnosis else False
         model.detail = diagnosis.detail if diagnosis else None
+        if diagnosis is not None and not diagnosis.starting:
+            model.loading_until = float("-inf")  # it failed: it no longer needs the GPU
 
     async def _go_to_sleep(
         self, model: ModelRuntime, reason: str, *, inherited: bool = False
@@ -398,6 +411,12 @@ class Manager:
         ]
         if any(o.state in (State.WAKING, State.SLEEPING) for o in in_the_way):
             return _Verdict.WAIT
+        if any(
+            _is_loading(o, now)
+            for o in self.models.values()
+            if o is not model and o.spec.gpu_slots & model.spec.gpu_slots
+        ):
+            return _Verdict.WAIT  # a container is loading on its GPU and needs all the memory
         if any(o.spec.priority > model.spec.priority for o in self._competitors(model)):
             return _Verdict.WAIT  # a more important model is also waiting: it goes first
         busy = [o for o in in_the_way if o.inflight]
@@ -584,6 +603,20 @@ class Manager:
         if status is None or status >= 400:
             model.errors += 1
 
+    def suspect(self, model: ModelRuntime) -> None:
+        """A request to ``model`` failed as if its container had died: ask it now, not later.
+
+        An awake model under steady traffic never goes idle, so without this a crashed engine
+        would show as awake (and count GPU time) until a person noticed.
+        """
+        if model.state is not State.AWAKE or model.reprobing:
+            return
+        if time.monotonic() - model.checked_at < _REPROBE_GAP_S:
+            return
+        model.reprobing = True
+        model.checked_at = time.monotonic()
+        self._spawn(self._recheck_awake(model))
+
     # ----------------------------------------------------------------- registry
     def _check_names(self, name: str, spec: ModelSpec, *, ignore: str | None = None) -> None:
         """Names must stay unambiguous: a request's model name must match exactly one model."""
@@ -677,6 +710,53 @@ class Manager:
             model.state = State.SLEEPING
         await self._go_to_sleep(model, "manual")
 
+    def begin_loading(self, name: str) -> None:
+        """Wakeful just (re)started this model's container: it needs its GPUs while it loads."""
+        self._get(name).loading_until = time.monotonic() + _LOADING_LIMIT_S
+
+    def end_loading(self, name: str) -> None:
+        """The start did not happen after all."""
+        if name in self.models:
+            self.models[name].loading_until = float("-inf")
+
+    async def make_room(
+        self, server: str, gpus: Iterable[int], *, action: str, keep: str | None = None
+    ) -> None:
+        """Put the models awake on these GPUs to sleep before a container starts loading there.
+
+        vLLM measures the free GPU memory while it loads, so a neighbour that is awake makes it
+        run out of memory. Refused while a neighbour is busy (``action`` says what for).
+        ``keep``: the model whose own container is being started; it is not a neighbour.
+        """
+        slots = {(server, gpu) for gpu in gpus}
+        now = time.monotonic()
+        async with self._cond:
+            awake = [
+                m
+                for m in self.models.values()
+                if m.name != keep
+                and m.spec.gpu_slots & slots
+                and m.state not in (State.ASLEEP, State.DOWN)
+            ]
+            busy = [
+                m
+                for m in awake
+                if m.state is not State.AWAKE or m.inflight or m.waiting or m.unproven_until > now
+            ]
+            if busy:
+                names = ", ".join(sorted(m.name for m in busy))
+                raise InvalidInputError(
+                    f"{names} is in use on the same GPU: wait until it is idle to {action}"
+                )
+            for m in awake:
+                m.state = State.SLEEPING
+        reason = f"room for {keep}" if keep else "room for a new container"
+        slept = await asyncio.gather(*(self._go_to_sleep(m, reason) for m in awake))
+        if not all(slept):
+            raise UnavailableError(
+                f"could not free the GPU to {action}", _RETRY_AFTER_FAILED_SWAP_S
+            )
+
     def require_quiet(self, name: str, action: str) -> None:
         """Refuse ``action`` on a model's container while the model is busy or changing state."""
         model = self._get(name)
@@ -700,6 +780,8 @@ class Manager:
         model = self._get(name)
         first_sight = not model.reached
         found = await self._probe(model)
+        if found is not State.DOWN:
+            model.loading_until = float("-inf")  # it answers: loaded (or never went away)
         sleep_it = False
         async with self._cond:
             if model.state in (State.WAKING, State.SLEEPING) or model.inflight or model.waiting:
@@ -766,6 +848,7 @@ class Manager:
         idle: list[ModelRuntime] = []
         down: list[ModelRuntime] = []
         asleep: list[ModelRuntime] = []
+        awake: list[ModelRuntime] = []
         async with self._cond:
             for model in self.models.values():
                 if (
@@ -781,6 +864,16 @@ class Manager:
                 elif model.state is State.ASLEEP and now - model.checked_at >= _ASLEEP_CHECK_S:
                     model.checked_at = now
                     asleep.append(model)
+                elif (
+                    model.state is State.AWAKE
+                    and not model.reprobing
+                    and now - model.checked_at >= _AWAKE_CHECK_S
+                ):
+                    model.checked_at = now
+                    model.reprobing = True
+                    awake.append(model)
+        for model in awake:  # in the background: a dead engine can take a while to not answer
+            self._spawn(self._recheck_awake(model))
         await asyncio.gather(*(self._go_to_sleep(m, "idle") for m in idle))
         for model in down:
             await self._readopt(model, min_gap_s=0.0)
@@ -836,7 +929,18 @@ class Manager:
         )  # a failed or refused try is not repeated for a minute
         try:
             restart = self.restart_container
-            if restart is None or not await restart(model.spec):
+            if restart is None:
+                return
+            try:  # an awake neighbour would make the restarted container run out of GPU memory
+                await self.make_room(
+                    model.spec.server, model.spec.gpus, action="restart", keep=model.name
+                )
+            except (InvalidInputError, UnavailableError) as busy:
+                log.info("restart of %s waits: %s", model.name, busy)
+                return  # tried again after _AUTO_RESTART_GAP_S, no attempt used up
+            model.loading_until = time.monotonic() + _LOADING_LIMIT_S
+            if not await restart(model.spec):
+                model.loading_until = float("-inf")
                 return  # its agent is not connected: nothing was tried
             self.fresh(model.name)
             model.restarts += 1
@@ -877,7 +981,41 @@ class Manager:
             model.reprobing = False
         self._event(model, "back_online", found.value)
         if found is State.AWAKE:
+            if model.inflight:  # it was serving when it was marked down: never sleep it under them
+                await self._set_state(model, State.AWAKE)
+                return
             await self._go_to_sleep(model, "adopted", inherited=first_sight)
+
+    async def _recheck_awake(self, model: ModelRuntime) -> None:
+        """An awake model may have crashed (its container stopped, or its engine no longer answers).
+
+        Called with ``model.reprobing`` set. A model that does not answer three checks in a row is
+        marked down: requests get a clean 503 at once, its GPU time stops, an alert and automatic
+        restarts follow as for any other down model.
+        """
+        try:
+            found = await self._probe(model, explain=False)
+            for _ in range(_DOWN_RETRIES):  # one missed answer is not a crash
+                if found is not State.DOWN:
+                    break
+                await asyncio.sleep(_DOWN_RETRY_GAP_S)
+                found = await self._probe(model, explain=False)
+            if found is State.DOWN:
+                await self._explain(model)
+            async with self._cond:
+                if model.state is not State.AWAKE or found is State.AWAKE:
+                    return  # all well, or it was put to sleep meanwhile: that state is newer
+                if found is State.ASLEEP and model.inflight:
+                    return  # cannot be: leave it to the requests running on it
+                model.state = found
+                self._cond.notify_all()
+        finally:
+            model.reprobing = False
+        if found is State.DOWN:
+            self._event(model, "went_down", _down_detail(model))
+            log.warning("awake model %s no longer answers: marked down", model.name)
+        else:
+            log.info("model %s was put to sleep outside Wakeful: marked asleep", model.name)
 
     async def _recheck_asleep(self, model: ModelRuntime) -> None:
         """A model we think is asleep may have been stopped, or restarted (fresh, so awake)."""
@@ -959,27 +1097,28 @@ class Manager:
     def snapshot(self, event_limit: int = 60) -> StatusOut:
         """Everything the dashboard shows live, in one call."""
         gpus: dict[str, GpuHolder | None] = {}
+        now = time.monotonic()
+
+        def holds(m: ModelRuntime) -> bool:
+            return m.state in HOLDS_GPU or _is_loading(m, now)
+
         slots = sorted({s for m in self.models.values() for s in m.spec.gpu_slots})
         several_servers = len({server for server, _ in slots}) > 1
         for slot in slots:
             holder = next(
-                (
-                    m
-                    for m in self.models.values()
-                    if slot in m.spec.gpu_slots and m.state in HOLDS_GPU
-                ),
+                (m for m in self.models.values() if slot in m.spec.gpu_slots and holds(m)),
                 None,
             )
             server, number = slot
             key = f"{server} · GPU {number}" if several_servers else str(number)
-            gpus[key] = GpuHolder(model=holder.name, state=holder.state.value) if holder else None
+            gpus[key] = GpuHolder(model=holder.name, state=holder.shown_state) if holder else None
         grouped: dict[str, list[ServerGpu]] = {}
         for server, number in slots:
             holder = next(
                 (
                     m
                     for m in self.models.values()
-                    if (server, number) in m.spec.gpu_slots and m.state in HOLDS_GPU
+                    if (server, number) in m.spec.gpu_slots and holds(m)
                 ),
                 None,
             )

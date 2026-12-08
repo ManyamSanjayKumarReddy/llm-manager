@@ -7,6 +7,7 @@ import httpx
 from fastapi import FastAPI
 
 from llm_manager.db.models import AuditLog, ManagedModel, Role, Server
+from llm_manager.engine import State
 from tests.conftest import PORTS, Stack, StackFactory, model_state, until_busy
 from tests.fakes import FakeAgent
 
@@ -590,3 +591,58 @@ async def test_the_status_groups_gpus_and_models_by_server(make_stack: StackFact
     assert server["name"] == "this-server"
     assert [g["gpu"] for g in server["gpus"]] == sorted(g["gpu"] for g in server["gpus"])
     assert all(set(g) == {"gpu", "model", "state"} for g in server["gpus"])
+
+
+async def test_starting_a_container_first_puts_its_gpu_neighbour_to_sleep(
+    make_stack: StackFactory,
+) -> None:
+    """vLLM measures free GPU memory while it loads: an awake neighbour makes it run out."""
+    stack = await make_stack()
+    client = await admin(stack)
+    await with_agent(stack, client)
+    assert (await client.post("/api/servers/this-server/containers/vllm-b/stop")).status_code == 200
+    token = await stack.api_key()
+    assert (await stack.chat(token, "a")).status_code == 200  # a shares GPU 0 with b
+    assert model_state(stack, "a") == "awake"
+
+    started = await client.post("/api/servers/this-server/containers/vllm-b/start")
+    assert started.status_code == 200
+    assert stack.fakes["a"].sleeping  # put to sleep before b began to load
+    await settle(stack, "b", "asleep")
+    assert stack.ledger.violations == []
+
+
+async def test_a_container_is_not_started_while_its_gpu_neighbour_is_busy(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    agent = await with_agent(stack, client)
+    assert (await client.post("/api/servers/this-server/containers/vllm-b/stop")).status_code == 200
+    token = await stack.api_key()
+    running = asyncio.create_task(stack.chat(token, "a", work_s=LONG))
+    await until_busy(stack, "a")
+
+    refused = await client.post("/api/servers/this-server/containers/vllm-b/start")
+    assert refused.status_code == 422
+    assert "a is in use on the same GPU" in refused.json()["detail"]
+    assert agent.calls == [("stop", "vllm-b")]  # the start was never sent
+    running.cancel()
+    await asyncio.gather(running, return_exceptions=True)
+
+
+async def test_a_model_does_not_wake_on_a_gpu_where_a_container_is_loading(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(queue_timeout_s=0.5)
+    manager = stack.container.manager
+    b = manager.models["b"]
+    b.state = State.DOWN
+    b.starting = True  # its agent says: running, loading
+    b.checked_at = float("inf")  # and nobody re-asks during the test
+    token = await stack.api_key()
+    assert (await stack.chat(token, "a")).status_code == 503  # a shares GPU 0: it waits, then 503
+    assert stack.fakes["a"].sleeping
+    assert (await stack.chat(token, "c")).status_code == 200  # GPU 1 alone is free
+    b.starting = False  # loading failed: the GPU is free again
+    assert (await stack.chat(token, "a")).status_code == 200
