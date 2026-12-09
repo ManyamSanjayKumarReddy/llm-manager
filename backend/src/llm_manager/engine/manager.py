@@ -62,6 +62,7 @@ _UNPROVEN_S = 900.0  # how long a model that may still run an earlier router's r
 _FOUND_AWAKE = frozenset({"startup", "adopted"})  # sleeps of models we found awake, not served
 _ASLEEP_CHECK_S = 1.0  # a sleeping container is asked whether it is still there at most this often
 _AWAKE_CHECK_S = 5.0  # ... an awake one this often (a failed request asks at once)
+_CACHE_READ_S = 60.0  # vLLM's prefix cache counters of an awake model are read this often
 _DOWN_RETRIES = 2  # a failed check is repeated this many times before the model counts as down
 _DOWN_RETRY_GAP_S = 1.0  # ... this far apart (a loaded server can miss one answer)
 _REPROBE_GAP_S = 1.0  # a request for a DOWN model asks whether it is back, at most this often
@@ -874,6 +875,10 @@ class Manager:
                     awake.append(model)
         for model in awake:  # in the background: a dead engine can take a while to not answer
             self._spawn(self._recheck_awake(model))
+        for model in self.models.values():
+            if self._cache_due(model, now):
+                model.cache_reading = True
+                self._spawn(self._read_cache(model))
         await asyncio.gather(*(self._go_to_sleep(m, "idle") for m in idle))
         for model in down:
             await self._readopt(model, min_gap_s=0.0)
@@ -886,6 +891,27 @@ class Manager:
                     False,
                 )  # it ran steadily: a new crash starts afresh
         await asyncio.gather(*(self._recheck_asleep(m) for m in asleep))
+
+    @staticmethod
+    def _cache_due(model: ModelRuntime, now: float) -> bool:
+        """Read the prefix cache counters now? Awake: once a minute; asleep: once, to catch up."""
+        if model.state is State.AWAKE:
+            model.cache_moved = True  # even if it falls asleep before its next minute is up
+        if model.cache_reading or now - model.cache_read_at < _CACHE_READ_S:
+            return False
+        return model.state is State.AWAKE or (model.state is State.ASLEEP and model.cache_moved)
+
+    async def _read_cache(self, model: ModelRuntime) -> None:
+        """Keep the latest prefix cache counters of ``model`` (they count from its start)."""
+        try:
+            awake = model.state is State.AWAKE
+            counters = await self._backend.cache_counters(model.spec)
+            model.cache_read_at = time.monotonic()
+            if counters is not None:
+                model.cache_queried, model.cache_hits = counters
+                model.cache_moved = awake  # read once more after it falls asleep
+        finally:
+            model.cache_reading = False
 
     def hold(self, name: str, held: bool) -> None:
         """A person stopped (or started) the container: stay out of its way while it is stopped."""
@@ -1091,6 +1117,8 @@ class Manager:
                 waits=m.waits,
                 avg_wait_s=round(m.wait_total_s / m.waits, 2) if m.waits else None,
                 max_wait_s=round(m.wait_max_s, 2) if m.waits else None,
+                prefix_cache_queried_tokens=m.cache_queried,
+                prefix_cache_hit_tokens=m.cache_hits,
             )
         return out
 

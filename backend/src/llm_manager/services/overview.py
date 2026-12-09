@@ -11,7 +11,7 @@ from typing import Any, Literal
 from tortoise import Tortoise
 
 from llm_manager.schemas.overview import Figures, ModelFigures, OverviewOut, OverviewPoint
-from llm_manager.services.stats import SPEED_COLUMNS
+from llm_manager.services.stats import SPEED_COLUMNS, after_wake
 from llm_manager.services.usage import seconds_of
 
 _REQUESTS_SQL = f"""
@@ -20,6 +20,9 @@ SELECT model, GROUPING(model) AS is_total,
        COUNT(*) FILTER (WHERE status >= 400) AS errors,
        COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
        COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+       COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
+       COALESCE(SUM(prompt_tokens) FILTER (WHERE cached_tokens IS NOT NULL), 0)
+           AS cache_checked_tokens,
 {SPEED_COLUMNS}
 FROM request_log
 WHERE ts >= $1
@@ -49,7 +52,15 @@ WHERE hour >= $1
 GROUP BY 1
 """
 
-_COUNTS = ("requests", "errors", "prompt_tokens", "completion_tokens", "timed_requests")
+_COUNTS = (
+    "requests",
+    "errors",
+    "prompt_tokens",
+    "completion_tokens",
+    "timed_requests",
+    "cached_tokens",
+    "cache_checked_tokens",
+)
 _SPEEDS = (
     "p50_ms",
     "p95_ms",
@@ -80,6 +91,7 @@ def _figures(requests: dict[str, Any], gpu: dict[str, Any]) -> dict[str, Any]:
     return {
         **{name: int(requests.get(name) or 0) for name in _COUNTS},
         **{name: _round(requests.get(name)) for name in _SPEEDS},
+        **after_wake(requests),
         **seconds_of(gpu, *_GPU_NAMES),
     }
 

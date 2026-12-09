@@ -3,6 +3,8 @@
 from datetime import date, datetime
 from uuid import UUID
 
+from pydantic import Field
+
 from llm_manager.schemas.base import ResponseSchema
 
 
@@ -14,6 +16,15 @@ class UsageTotals(ResponseSchema):
     prompt_tokens: int
     completion_tokens: int
     total_tokens: int
+    cached_tokens: int = Field(
+        0, description="prompt tokens vLLM found in its prefix cache (cache reads)"
+    )
+    cache_checked_tokens: int = Field(
+        0,
+        description="prompt tokens of the requests that said how many were cached; minus "
+        "cached_tokens, the ones vLLM computed and stored (cache writes). Requests to models "
+        "started without --enable-prompt-tokens-details are not counted here",
+    )
 
 
 class UsageDay(UsageTotals):

@@ -150,6 +150,11 @@ class _Call:
         if self._recorded:
             return
         self._recorded = True
+        cached = usage.cached_tokens if usage else None
+        if cached is not None:
+            self.model.reports_cached = True
+        elif usage is not None and self.model.reports_cached:
+            cached = 0  # vLLM leaves the figure out when nothing was cached
         self.container.recorder.record_request(
             RequestRecord(
                 model=self.model.name,
@@ -159,6 +164,7 @@ class _Call:
                 queue_wait_ms=self.queue_wait_ms,
                 prompt_tokens=usage.prompt_tokens if usage else 0,
                 completion_tokens=usage.completion_tokens if usage else 0,
+                cached_tokens=cached,
                 ttft_ms=timing[0],
                 gen_ms=timing[1],
             )

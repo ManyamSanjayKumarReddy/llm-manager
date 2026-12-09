@@ -69,13 +69,14 @@ describe("vLLM command", () => {
     }
   });
 
-  it("adds only what sleep mode needs, and marks those lines", () => {
+  it("adds only what Wakeful needs, and marks those lines", () => {
     expect(lines).toContain("-e VLLM_SERVER_DEV_MODE=1");
     expect(lines).toContain("--enable-sleep-mode");
+    expect(lines).toContain("--enable-prompt-tokens-details");
     const marked = (buildVllmLines(base) ?? []).filter((l) => l.router).map((l) => l.text);
-    expect(marked).toEqual(["-e VLLM_SERVER_DEV_MODE=1", "--enable-sleep-mode"]);
+    expect(marked).toEqual(["-e VLLM_SERVER_DEV_MODE=1", "--enable-sleep-mode", "--enable-prompt-tokens-details"]);
     const two = (buildVllmLines({ ...base, gpus: [1, 0] }) ?? []).filter((l) => l.router).map((l) => l.text);
-    expect(two).toEqual(["-e VLLM_SERVER_DEV_MODE=1", "--tensor-parallel-size 2", "--enable-sleep-mode"]);
+    expect(two).toEqual(["-e VLLM_SERVER_DEV_MODE=1", "--tensor-parallel-size 2", "--enable-sleep-mode", "--enable-prompt-tokens-details"]);
   });
 
   it("splits a model over several GPUs with tensor parallelism, listing them in order", () => {

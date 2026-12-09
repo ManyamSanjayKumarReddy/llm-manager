@@ -84,6 +84,18 @@ class ModelRuntime:
     # Requests stopped for a more important model before their answer began (see the proxy).
     held_now: int = 0  # waiting right now to be run again
     resumed: int = 0  # run again afterwards (statistics)
+    # vLLM's prefix cache since its container started: prompt tokens looked up, and found there
+    # (read from its /metrics now and then; None until read, or if vLLM does not report them).
+    cache_queried: int | None = None
+    cache_hits: int | None = None
+    cache_read_at: float = float("-inf")
+    cache_reading: bool = False
+    cache_moved: bool = True  # it may have served since the last reading: read once more
+    # Its answers say how many prompt tokens were cached (``--enable-prompt-tokens-details``).
+    # vLLM leaves the figure out when it is 0, so this is learned from the first answer that has
+    # one; from then on an answer without it counts as 0 cached. Forgotten when the model goes
+    # down, as its container may come back without the flag.
+    reports_cached: bool = False
 
     requests: int = 0
     errors: int = 0  # upstream answered >= 400, or was unreachable
@@ -103,6 +115,8 @@ class ModelRuntime:
         # place that changes them can forget to. (Not while the object is still being built.)
         if name in ("state", "inflight", "awaiting_gpu") and "gpu_time" in self.__dict__:
             self.count_gpu_time()
+        if name == "state" and value is State.DOWN:
+            self.__dict__["reports_cached"] = False
         super().__setattr__(name, value)
 
     def count_gpu_time(self) -> None:

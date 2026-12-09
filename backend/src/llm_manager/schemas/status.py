@@ -38,6 +38,14 @@ class ModelStatus(ResponseSchema):
     waits: int
     avg_wait_s: float | None
     max_wait_s: float | None
+    prefix_cache_queried_tokens: int | None = Field(
+        None,
+        description="prompt tokens vLLM looked up in its prefix cache since its container started "
+        "(None if it does not report them)",
+    )
+    prefix_cache_hit_tokens: int | None = Field(
+        None, description="... of those, found in the cache (cache reads); the rest were computed"
+    )
 
 
 class GpuHolder(ResponseSchema):
@@ -99,6 +107,19 @@ class ModelStats(ResponseSchema):
         description="median time the model itself took to the first token"
     )
     tokens_per_s: float | None = Field(description="median output speed of one request")
+    timed_after_wake: int = Field(
+        0, description="streamed requests that met their model asleep (with an empty prefix cache)"
+    )
+    p50_model_ttft_after_wake_ms: float | None = Field(
+        None, description="median time the model took to the first token right after a wake"
+    )
+    p50_model_ttft_warm_ms: float | None = Field(
+        None, description="... for requests that found it awake"
+    )
+    p50_prompt_after_wake: float | None = Field(
+        None, description="median prompt size of the timed requests after a wake (to compare)"
+    )
+    p50_prompt_warm: float | None = Field(None, description="... of the warm ones")
 
 
 class AuditOut(ResponseSchema):

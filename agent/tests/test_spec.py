@@ -79,6 +79,7 @@ def test_the_command_is_readable_hides_secrets_and_survives_the_label(
     assert "hf_secret" not in text
     assert "  --model Qwen/Qwen2.5-7B-Instruct" in text
     assert "  --enable-sleep-mode" in text
+    assert "  --enable-prompt-tokens-details" in text  # answers say how much was cached
     assert "wakeful.command" not in text  # the label that remembers it is not part of it
     assert decode_label(encode_label(text)) == text
     label = next(a for a in command.argv if a.startswith("wakeful.command="))
@@ -173,6 +174,14 @@ def test_flags_the_agent_sets_cannot_be_repeated(
 ) -> None:
     with pytest.raises(SpecError, match="cannot be repeated"):
         build_run(make(cache_root, extra_args=extra), settings)
+
+
+def test_prompt_token_details_may_also_be_in_the_extra_arguments(
+    settings: Settings, cache_root: Path
+) -> None:
+    # Models set up before Wakeful added the flag itself may carry it already; twice is harmless.
+    command = build_run(make(cache_root, extra_args="--enable-prompt-tokens-details"), settings)
+    assert command.argv.count("--enable-prompt-tokens-details") == 2
 
 
 @pytest.mark.parametrize("extra", ["; rm -rf /", "$(id)", "`id`", "--x 'y'", '--x "y"', "a|b"])

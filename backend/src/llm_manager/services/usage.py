@@ -24,7 +24,9 @@ _SUMS = """
     COALESCE(SUM(u.requests), 0) AS requests,
     COALESCE(SUM(u.errors), 0) AS errors,
     COALESCE(SUM(u.prompt_tokens), 0) AS prompt_tokens,
-    COALESCE(SUM(u.completion_tokens), 0) AS completion_tokens
+    COALESCE(SUM(u.completion_tokens), 0) AS completion_tokens,
+    COALESCE(SUM(u.cached_tokens), 0) AS cached_tokens,
+    COALESCE(SUM(u.cache_checked_tokens), 0) AS cache_checked_tokens
 """
 _DAILY_SQL = f"""
 SELECT u.day, {_SUMS}
@@ -77,6 +79,8 @@ def _numbers(row: dict[str, Any]) -> dict[str, int]:
         "prompt_tokens": prompt,
         "completion_tokens": completion,
         "total_tokens": prompt + completion,
+        "cached_tokens": int(row["cached_tokens"]),
+        "cache_checked_tokens": int(row["cache_checked_tokens"]),
     }
 
 
@@ -94,8 +98,7 @@ class UsageService:
             _DAILY_SQL, [start, key_id]
         )
         found = {r["day"]: _numbers(r) for r in rows}
-        empty = {"requests": 0, "errors": 0, "prompt_tokens": 0, "completion_tokens": 0,
-                 "total_tokens": 0}  # fmt: skip
+        empty = dict.fromkeys(UsageTotals.model_fields, 0)
         return [
             UsageDay(day=day, **found.get(day, empty))
             for day in (start + timedelta(days=i) for i in range(days))
@@ -150,16 +153,7 @@ class UsageService:
         daily = await self._daily(days, None)
         start = self._start(days)
         totals = UsageTotals(
-            **{
-                f: sum(getattr(d, f) for d in daily)
-                for f in (
-                    "requests",
-                    "errors",
-                    "prompt_tokens",
-                    "completion_tokens",
-                    "total_tokens",
-                )
-            }
+            **{f: sum(getattr(d, f) for d in daily) for f in UsageTotals.model_fields}
         )
         return UsageOut(
             days=days,

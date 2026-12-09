@@ -116,6 +116,9 @@ class RequestLog(Model):
     queue_wait_ms = fields.IntField()
     prompt_tokens = fields.IntField(default=0)
     completion_tokens = fields.IntField(default=0)
+    # Of the prompt, found in vLLM's prefix cache; NULL when vLLM did not say (it needs
+    # --enable-prompt-tokens-details).
+    cached_tokens = fields.IntField(null=True)
     ttft_ms = fields.IntField(null=True)  # streams only: model's time to first output
     gen_ms = fields.IntField(null=True)  # streams only: first output to last
 
@@ -137,6 +140,9 @@ class UsageDaily(Model):
     errors = fields.BigIntField(default=0)
     prompt_tokens = fields.BigIntField(default=0)
     completion_tokens = fields.BigIntField(default=0)
+    cached_tokens = fields.BigIntField(default=0)  # prompt tokens found in vLLM's prefix cache
+    # The prompt tokens of the requests that said how many were cached: the rest is unknown.
+    cache_checked_tokens = fields.BigIntField(default=0)
 
     class Meta:
         """Table options."""

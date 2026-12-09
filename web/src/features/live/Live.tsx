@@ -7,7 +7,8 @@ import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
 import { Alert, Empty, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
-import { clock, seconds } from "../../lib/format";
+import { cacheShare } from "../../lib/cache";
+import { clock, exact, seconds } from "../../lib/format";
 import { Link } from "../../router/Link";
 import { useUser } from "../auth/context";
 import { LogsDialog } from "../servers/LogsDialog";
@@ -170,6 +171,11 @@ function ModelCard({ name, model, onLogs }: { name: string; model: ModelStatus; 
         <div><dt>Errors</dt><dd>{model.errors}</dd></div>
         <div><dt>Avg wake</dt><dd>{seconds(model.avg_wake_s)}</dd></div>
         <div><dt>Sleeps in</dt><dd>{idle == null ? "–" : seconds(idle)}</dd></div>
+        {model.prefix_cache_queried_tokens != null ? (
+          <div title={`Prompt tokens vLLM found in its prefix cache since its container started: ${exact(model.prefix_cache_hit_tokens ?? 0)} of ${exact(model.prefix_cache_queried_tokens)}`}>
+            <dt>Cache hits</dt><dd>{cacheShare(model.prefix_cache_hit_tokens ?? 0, model.prefix_cache_queried_tokens)}</dd>
+          </div>
+        ) : null}
       </dl>
       {onLogs && model.server && model.container ? (
         <div className="model-actions">

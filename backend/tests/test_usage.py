@@ -145,6 +145,8 @@ async def test_tokens_are_counted_per_key_and_model(make_stack: StackFactory) ->
         "prompt_tokens": 5 * USAGE["prompt_tokens"],
         "completion_tokens": 5 * USAGE["completion_tokens"],
         "total_tokens": 5 * USAGE["total_tokens"],
+        "cached_tokens": 0,  # the fakes do not say how much was cached ...
+        "cache_checked_tokens": 0,  # ... so none of it counts as a cache miss either
     }
     keys = {k["label"]: k for k in body["keys"]}
     assert keys["alpha"]["requests"] == 4

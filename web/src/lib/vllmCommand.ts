@@ -4,6 +4,7 @@
 // token, port, tool calling, ...) and adds only what wake-on-demand needs, marked as such:
 //   -e VLLM_SERVER_DEV_MODE=1   exposes /sleep, /wake_up and /is_sleeping
 //   --enable-sleep-mode         lets the model release its GPU memory
+//   --enable-prompt-tokens-details   each answer says how much of its prompt was cached
 //   --tensor-parallel-size N    when the model is spread over several GPUs
 //
 // Every value is checked first: the text is meant to be pasted into a shell.
@@ -120,6 +121,7 @@ export function buildVllmLines(p: VllmParams, reveal = false): CommandLine[] | n
     { text: `--model ${p.model}` },
     ...(gpus.length > 1 ? [{ text: `--tensor-parallel-size ${gpus.length}`, router: true, note: `one model split over ${gpus.length} GPUs` }] : []),
     { text: "--enable-sleep-mode", router: true, note: "lets the model give its GPU memory back" },
+    { text: "--enable-prompt-tokens-details", router: true, note: "each answer says how much of its prompt was cached" },
     { text: `--max-model-len ${p.maxModelLen}` },
     { text: `--max-num-seqs ${p.maxNumSeqs}` },
     { text: `--gpu-memory-utilization ${p.memoryShare}` },

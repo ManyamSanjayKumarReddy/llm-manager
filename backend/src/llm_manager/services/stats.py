@@ -1,6 +1,7 @@
 """Historical statistics read from the database."""
 
 from decimal import Decimal
+from typing import Any
 
 from tortoise import Tortoise
 
@@ -9,8 +10,12 @@ from llm_manager.schemas.status import EventOut, ModelStats
 
 _WINDOW = "ts > now() - make_interval(hours => $1)"
 
+# A request that waited at least this long met its model asleep (or swapped out), so it found an
+# empty prefix cache: vLLM throws the cache away when it sleeps. Same as the shortest wait counted.
+AFTER_WAKE_MS = 50
+
 # How long answers took, over whatever rows are grouped (also used by the Overview page).
-SPEED_COLUMNS = """       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,
+SPEED_COLUMNS = f"""       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,
        percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95_ms,
        AVG(queue_wait_ms) AS avg_queue_wait_ms,
        COUNT(ttft_ms) AS timed_requests,
@@ -19,7 +24,18 @@ SPEED_COLUMNS = """       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_m
        percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms) AS p50_model_ttft_ms,
        percentile_cont(0.5) WITHIN GROUP (
            ORDER BY (completion_tokens - 1) * 1000.0 / NULLIF(gen_ms, 0)
-       ) FILTER (WHERE completion_tokens >= 5 AND gen_ms > 0) AS tokens_per_s"""
+       ) FILTER (WHERE completion_tokens >= 5 AND gen_ms > 0) AS tokens_per_s,
+       COUNT(ttft_ms) FILTER (WHERE queue_wait_ms >= {AFTER_WAKE_MS}) AS timed_after_wake,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms)
+           FILTER (WHERE queue_wait_ms >= {AFTER_WAKE_MS}) AS p50_model_ttft_after_wake_ms,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms)
+           FILTER (WHERE queue_wait_ms < {AFTER_WAKE_MS}) AS p50_model_ttft_warm_ms,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY prompt_tokens)
+           FILTER (WHERE ttft_ms IS NOT NULL AND queue_wait_ms >= {AFTER_WAKE_MS})
+           AS p50_prompt_after_wake,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY prompt_tokens)
+           FILTER (WHERE ttft_ms IS NOT NULL AND queue_wait_ms < {AFTER_WAKE_MS})
+           AS p50_prompt_warm"""
 
 _PER_MODEL_SQL = f"""
 SELECT model,
@@ -59,6 +75,7 @@ class StatsService:
                 p95_ttft_ms=_round(r["p95_ttft_ms"]),
                 p50_model_ttft_ms=_round(r["p50_model_ttft_ms"]),
                 tokens_per_s=_round(r["tokens_per_s"]),
+                **after_wake(r),
             )
             for r in rows
         ]
@@ -89,3 +106,19 @@ class StatsService:
 
 def _round(value: float | Decimal | None) -> float | None:
     return round(float(value), 1) if value is not None else None
+
+
+def after_wake(row: dict[str, Any]) -> dict[str, Any]:
+    """The "after a wake" against "warm" fields of a row read with ``SPEED_COLUMNS``."""
+    return {
+        "timed_after_wake": int(row.get("timed_after_wake") or 0),
+        **{
+            name: _round(row.get(name))
+            for name in (
+                "p50_model_ttft_after_wake_ms",
+                "p50_model_ttft_warm_ms",
+                "p50_prompt_after_wake",
+                "p50_prompt_warm",
+            )
+        },
+    }

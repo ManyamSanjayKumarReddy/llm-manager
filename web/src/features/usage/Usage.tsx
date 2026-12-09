@@ -7,6 +7,7 @@ import { Switch } from "../../components/Controls";
 import { Alert, Empty, PageHead, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
 import { useHideRevoked } from "../../hooks/useHideRevoked";
+import { cacheShare, cacheSplit, cacheTitle } from "../../lib/cache";
 import { ago, compact, exact } from "../../lib/format";
 import { Link } from "../../router/Link";
 import { DailyChart, Legend } from "./UsageChart";
@@ -57,6 +58,7 @@ export function Usage() {
               <Stat label="Total tokens" value={compact(data.totals.total_tokens)} exactValue={data.totals.total_tokens} />
               <Stat label="Prompt tokens" value={compact(data.totals.prompt_tokens)} exactValue={data.totals.prompt_tokens} />
               <Stat label="Completion tokens" value={compact(data.totals.completion_tokens)} exactValue={data.totals.completion_tokens} />
+              <Stat label="Prompt cache hits" value={cacheShare(data.totals.cached_tokens, data.totals.cache_checked_tokens)} title={cacheTitle(data.totals.cached_tokens, data.totals.cache_checked_tokens)} note={cacheSplit(data.totals.cached_tokens, data.totals.cache_checked_tokens) ?? "not reported by vLLM"} />
               <Stat label={`Requests · ${used} key${used === 1 ? "" : "s"} used`} value={compact(data.totals.requests)} exactValue={data.totals.requests} note={errorRate > 0 ? `${errorRate.toFixed(1)}% failed` : undefined} />
             </div>
           </div>
@@ -85,7 +87,7 @@ export function Usage() {
               {shownKeys.length === 0 ? <p className="no-match">{data.keys.length === 0 ? "No API keys yet. Create one on the API keys page." : "All keys are revoked. Turn off “Hide revoked” to see them."}</p> : (
                 <div className="table-wrap">
                   <table className="cards usage-table">
-                    <thead><tr><th>Key</th><th className="num">Requests</th><th className="num">Prompt</th><th className="num">Completion</th><th className="num">Total tokens</th><th>Share</th><th>Last used</th></tr></thead>
+                    <thead><tr><th>Key</th><th className="num">Requests</th><th className="num">Prompt</th><th className="num">Completion</th><th className="num">Total tokens</th><th className="num">Cache hits</th><th>Share</th><th>Last used</th></tr></thead>
                     <tbody>
                       {shownKeys.map((k) => (
                         <tr key={k.id}>
@@ -99,6 +101,7 @@ export function Usage() {
                           <td data-label="Prompt" className="num" title={exact(k.prompt_tokens)}>{compact(k.prompt_tokens)}</td>
                           <td data-label="Completion" className="num" title={exact(k.completion_tokens)}>{compact(k.completion_tokens)}</td>
                           <td data-label="Total tokens" className="num" title={exact(k.total_tokens)}><strong>{compact(k.total_tokens)}</strong></td>
+                          <td data-label="Cache hits" className="num" title={cacheTitle(k.cached_tokens, k.cache_checked_tokens)}>{cacheShare(k.cached_tokens, k.cache_checked_tokens)}</td>
                           <td data-label="Share"><Share total={k} of={biggest} /></td>
                           <td data-label="Last used" className="dim">{ago(k.last_used_at)}</td>
                         </tr>
@@ -126,9 +129,9 @@ export function Usage() {
   );
 }
 
-function Stat({ label, value, exactValue, note }: { label: string; value: string; exactValue: number; note?: string }) {
+function Stat({ label, value, exactValue, title, note }: { label: string; value: string; exactValue?: number; title?: string; note?: string }) {
   return (
-    <div className="surface stat" title={exact(exactValue)}>
+    <div className="surface stat" title={title ?? (exactValue == null ? undefined : exact(exactValue))}>
       <span className="value">{value}</span>
       <span className="label">{label}</span>
       {note ? <span className="dim small-text">{note}</span> : null}
@@ -154,7 +157,7 @@ function ModelTable({ models }: { models: UsageModel[] }) {
   return (
     <div className="table-wrap">
       <table className="cards usage-table">
-        <thead><tr><th>Model</th><th className="num">Requests</th><th className="num">Failed</th><th className="num">Prompt</th><th className="num">Completion</th><th className="num">Total tokens</th></tr></thead>
+        <thead><tr><th>Model</th><th className="num">Requests</th><th className="num">Failed</th><th className="num">Prompt</th><th className="num">Completion</th><th className="num">Total tokens</th><th className="num">Cache hits</th></tr></thead>
         <tbody>
           {models.map((m) => (
             <tr key={m.model}>
@@ -164,6 +167,7 @@ function ModelTable({ models }: { models: UsageModel[] }) {
               <td data-label="Prompt" className="num" title={exact(m.prompt_tokens)}>{compact(m.prompt_tokens)}</td>
               <td data-label="Completion" className="num" title={exact(m.completion_tokens)}>{compact(m.completion_tokens)}</td>
               <td data-label="Total tokens" className="num" title={exact(m.total_tokens)}><strong>{compact(m.total_tokens)}</strong></td>
+              <td data-label="Cache hits" className="num" title={cacheTitle(m.cached_tokens, m.cache_checked_tokens)}>{cacheShare(m.cached_tokens, m.cache_checked_tokens)}</td>
             </tr>
           ))}
         </tbody>
@@ -187,6 +191,7 @@ function KeyDetail({ summary, days, onClose }: { summary: UsageKey; days: number
           <div><b>{exact(key.completion_tokens)}</b><span>Completion</span></div>
           <div><b>{exact(key.requests)}</b><span>Requests</span></div>
           <div><b>{exact(key.errors)}</b><span>Failed</span></div>
+          <div title={cacheTitle(key.cached_tokens, key.cache_checked_tokens)}><b>{cacheShare(key.cached_tokens, key.cache_checked_tokens)}</b><span>Cache hits</span></div>
         </div>
         <Alert notice={detail.error ? { kind: "error", text: detail.error } : undefined} />
         {detail.data ? (

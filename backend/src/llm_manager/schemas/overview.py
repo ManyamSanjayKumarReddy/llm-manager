@@ -23,6 +23,17 @@ class Figures(ResponseSchema):
     p95_ttft_ms: float | None
     p50_model_ttft_ms: float | None = Field(description="the model's own part of it")
     tokens_per_s: float | None = Field(description="median output speed of one request")
+    timed_after_wake: int = Field(0, description="timed requests that met their model asleep")
+    p50_model_ttft_after_wake_ms: float | None = Field(
+        None, description="the model's own time to first token right after a wake (empty cache)"
+    )
+    p50_model_ttft_warm_ms: float | None = Field(None, description="... when it was awake already")
+    p50_prompt_after_wake: float | None = Field(None, description="their median prompt size")
+    p50_prompt_warm: float | None = None
+    cached_tokens: int = Field(0, description="prompt tokens found in vLLM's prefix cache")
+    cache_checked_tokens: int = Field(
+        0, description="prompt tokens of the requests that said how many were cached"
+    )
     awake_s: float = Field(description="wall clock time models held their GPUs")
     busy_s: float = Field(description="... of that, with a request running")
     gpu_s: float = Field(description="awake time times the number of GPUs")

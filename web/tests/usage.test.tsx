@@ -73,6 +73,36 @@ describe("Usage screen", () => {
     expect(screen.getByText("Show as a table")).toBeInTheDocument();
   });
 
+  it("shows how much of the prompts vLLM read from its cache, and says when it did not report", async () => {
+    const cached = { cached_tokens: 3400, cache_checked_tokens: 8500 };
+    mockApi({
+      "GET /api/auth/me": () => ({ body: admin }),
+      "GET /api/status": () => ({ body: status }),
+      "GET /api/usage": () => ({
+        body: {
+          ...usage,
+          totals: { ...usage.totals, ...cached },
+          keys: usage.keys.map((k, i) => (i === 0 ? { ...k, ...cached } : k)),
+          models: usage.models.map((m, i) => (i === 0 ? { ...m, ...cached } : m)),
+        },
+      }),
+    });
+    render(<App />);
+    const keys = (await screen.findByText("By API key")).closest("section") as HTMLElement;
+    const stat = screen.getByText("Prompt cache hits").closest(".stat") as HTMLElement;
+    expect(stat).toHaveTextContent("40%");
+    expect(stat).toHaveTextContent("3.4K read · 5.1K written");
+    expect(stat).toHaveAttribute("title", "3,400 prompt tokens read from the cache, 5,100 computed and written to it");
+    const [alpha, beta] = within(keys).getAllByRole("row").slice(1) as [HTMLElement, HTMLElement];
+    expect(within(alpha).getAllByRole("cell").find((c) => c.dataset.label === "Cache hits")).toHaveTextContent("40%");
+    const unknown = within(beta).getAllByRole("cell").find((c) => c.dataset.label === "Cache hits") as HTMLElement;
+    expect(unknown).toHaveTextContent("–");
+    expect(unknown.title).toMatch(/--enable-prompt-tokens-details/);
+    const models = (screen.getByText("By model").closest("section")) as HTMLElement;
+    const qwen = within(models).getByText("qwen3-vl-8b").closest("tr") as HTMLElement;
+    expect(within(qwen).getAllByRole("cell").at(-1)).toHaveTextContent("–");
+  });
+
   it("hides revoked keys from the key table on request", async () => {
     mockApi({
       "GET /api/auth/me": () => ({ body: admin }),

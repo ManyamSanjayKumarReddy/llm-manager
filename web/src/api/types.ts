@@ -35,6 +35,9 @@ export interface ModelStatus {
   sleeps: number;
   avg_wake_s: number | null;
   avg_wait_s: number | null;
+  /** vLLM's prefix cache since its container started: prompt tokens looked up, and found there. */
+  prefix_cache_queried_tokens?: number | null;
+  prefix_cache_hit_tokens?: number | null;
 }
 
 export interface GpuHolder {
@@ -80,6 +83,17 @@ export interface Figures {
   /** The model's own part of it. */
   p50_model_ttft_ms: number | null;
   tokens_per_s: number | null;
+  /** Timed requests that met their model asleep, so with an empty prefix cache. */
+  timed_after_wake: number;
+  /** The model's own time to first token right after a wake, and when it was awake already. */
+  p50_model_ttft_after_wake_ms: number | null;
+  p50_model_ttft_warm_ms: number | null;
+  /** Their median prompt sizes, to compare fairly. */
+  p50_prompt_after_wake: number | null;
+  p50_prompt_warm: number | null;
+  /** Prompt tokens found in vLLM's prefix cache, of those whose requests said (see lib/cache). */
+  cached_tokens: number;
+  cache_checked_tokens: number;
   /** Wall clock time models held their GPUs, and how much of that with a request running. */
   awake_s: number;
   busy_s: number;
@@ -309,6 +323,9 @@ export interface UsageTotals {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  /** Prompt tokens found in vLLM's prefix cache, of those whose requests said (see lib/cache). */
+  cached_tokens: number;
+  cache_checked_tokens: number;
 }
 
 /** One UTC day (days without traffic are included, with zeros). */

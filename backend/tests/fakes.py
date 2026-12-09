@@ -58,6 +58,11 @@ class FakeVLLM:
         self.fail_is_sleeping = 0  # the next N /is_sleeping calls fail
         self.version = "0.10.1"  # from 0.17 on, /sleep aborts running requests itself
         self.tokens = 0
+        # Like `--enable-prompt-tokens-details`: answers say this many prompt tokens were cached.
+        self.cached_tokens: int | None = None
+        # vLLM's prefix cache counters: "gpu_" names (0.10), "" (later releases), None (absent).
+        self.cache_names: str | None = "gpu_"
+        self.cache_queries, self.cache_hits = 0, 0
         self.abort_lag_s = 0.0  # a cancelled request keeps the engine busy this long (see sleep)
         self.api_key: str | None = (
             None  # like `vllm serve --api-key`: protects everything but /health
@@ -136,6 +141,10 @@ class FakeVLLM:
                 text += f"vllm:generation_tokens_total{labels} {self.tokens}.0\n"
                 text += f"vllm:prompt_tokens_total{labels} 5.0\n"
                 text += f"vllm:generation_tokens_created{labels} 1.7e9\n"
+            if self.cache_names is not None:
+                prefix = f"vllm:{self.cache_names}prefix_cache"
+                text += f"{prefix}_queries_total{labels} {self.cache_queries}.0\n"
+                text += f"{prefix}_hits_total{labels} {self.cache_hits}.0\n"
             return Response(text, media_type="text/plain")
 
         @app.get("/is_sleeping", response_model=None)
@@ -178,14 +187,28 @@ class FakeVLLM:
                         yield f"data: chunk{i}\n\n".encode()
                     if (body.get("stream_options") or {}).get("include_usage"):
                         # like vLLM: a last chunk with no choices that carries the totals
-                        tail = f'"choices": [], "usage": {json.dumps(USAGE)}'
+                        tail = f'"choices": [], "usage": {json.dumps(self.usage())}'
                         yield f'data: {{"id": "x", {tail}}}\n\n'.encode()
                     yield b"data: [DONE]\n\n"
 
                 return StreamingResponse(chunks(), media_type="text/event-stream")
-            return {"id": "x", "model": self.last_model, "served_by": self.name, "usage": USAGE}
+            return {
+                "id": "x",
+                "model": self.last_model,
+                "served_by": self.name,
+                "usage": self.usage(),
+            }
 
         return app
+
+    def usage(self) -> dict[str, Any]:
+        """The usage every answer reports, with the cached prompt tokens if it says them.
+
+        Like vLLM, the figure is left out when no prompt token was cached.
+        """
+        if not self.cached_tokens:
+            return USAGE
+        return {**USAGE, "prompt_tokens_details": {"cached_tokens": self.cached_tokens}}
 
     async def raw(self, request: httpx.Request) -> httpx.Response | None:
         """A scripted stream, answered directly (ASGI holds a body back until it is done)."""

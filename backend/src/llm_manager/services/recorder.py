@@ -32,6 +32,7 @@ class RequestRecord:
     queue_wait_ms: int
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cached_tokens: int | None = None  # prompt tokens found in vLLM's prefix cache (None: not said)
     ttft_ms: int | None = None  # streams only: from sending it to the model to its first output
     gen_ms: int | None = None  # streams only: from the first output to the last
 
@@ -66,13 +67,17 @@ async def _add_gpu_time(records: list[GpuTimeRecord]) -> None:
 
 
 _UPSERT_DAILY_SQL = """
-INSERT INTO usage_daily (day, api_key_id, model, requests, errors, prompt_tokens, completion_tokens)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO usage_daily
+    (day, api_key_id, model, requests, errors, prompt_tokens, completion_tokens, cached_tokens,
+     cache_checked_tokens)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (day, api_key_id, model) DO UPDATE SET
     requests = usage_daily.requests + EXCLUDED.requests,
     errors = usage_daily.errors + EXCLUDED.errors,
     prompt_tokens = usage_daily.prompt_tokens + EXCLUDED.prompt_tokens,
-    completion_tokens = usage_daily.completion_tokens + EXCLUDED.completion_tokens
+    completion_tokens = usage_daily.completion_tokens + EXCLUDED.completion_tokens,
+    cached_tokens = usage_daily.cached_tokens + EXCLUDED.cached_tokens,
+    cache_checked_tokens = usage_daily.cache_checked_tokens + EXCLUDED.cache_checked_tokens
 """
 
 
@@ -83,16 +88,17 @@ async def _add_to_daily_totals(records: list[RequestRecord]) -> None:
     for r in records:
         if r.api_key_id is None:
             continue
-        row = totals.setdefault((r.api_key_id, r.model), [0, 0, 0, 0])
+        row = totals.setdefault((r.api_key_id, r.model), [0, 0, 0, 0, 0, 0])
         row[0] += 1
         row[1] += int(r.status >= _ERROR_STATUS)
         row[2] += r.prompt_tokens
         row[3] += r.completion_tokens
+        if r.cached_tokens is not None:  # only requests that said how much came from the cache
+            row[4] += r.cached_tokens
+            row[5] += r.prompt_tokens
     connection = Tortoise.get_connection("default")
-    for (key_id, model), (count, errors, prompt, completion) in totals.items():
-        await connection.execute_query(
-            _UPSERT_DAILY_SQL, [today, key_id, model, count, errors, prompt, completion]
-        )
+    for (key_id, model), row in totals.items():
+        await connection.execute_query(_UPSERT_DAILY_SQL, [today, key_id, model, *row])
 
 
 _Item = RequestRecord | EventOut | GpuTimeRecord
@@ -154,6 +160,7 @@ class Recorder:
                 queue_wait_ms=r.queue_wait_ms,
                 prompt_tokens=r.prompt_tokens,
                 completion_tokens=r.completion_tokens,
+                cached_tokens=r.cached_tokens,
                 ttft_ms=r.ttft_ms,
                 gen_ms=r.gen_ms,
             )

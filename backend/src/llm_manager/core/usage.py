@@ -2,6 +2,9 @@
 
 vLLM reports ``usage`` ({prompt_tokens, completion_tokens, total_tokens}) at the end of a JSON
 reply, and in a final ``data:`` event of a stream when ``stream_options.include_usage`` is set.
+Started with ``--enable-prompt-tokens-details``, it adds ``prompt_tokens_details.cached_tokens``:
+the prompt tokens it found in its prefix cache instead of computing them (vLLM 0.10 leaves it out
+when that is 0; the proxy fills in the 0 once the model is known to report it).
 Nothing here keeps prompts or answers: only the token numbers are read, and, for a stream, when the
 first and the last piece of output went by.
 """
@@ -24,6 +27,8 @@ class TokenUsage:
 
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cached_tokens: int | None = None  # of the prompt tokens, found in vLLM's prefix cache (None:
+    # vLLM did not say, as without --enable-prompt-tokens-details)
 
     @property
     def total_tokens(self) -> int:
@@ -42,7 +47,15 @@ def _from_object(value: Any) -> TokenUsage | None:
         completion = 0
     if not isinstance(completion, int) or isinstance(completion, bool) or completion < 0:
         return None
-    return TokenUsage(prompt, completion)
+    return TokenUsage(prompt, completion, _cached(value.get("prompt_tokens_details"), prompt))
+
+
+def _cached(details: Any, prompt: int) -> int | None:
+    """The cached prompt tokens in ``prompt_tokens_details`` (None when missing or nonsense)."""
+    cached = details.get("cached_tokens") if isinstance(details, dict) else None
+    if not isinstance(cached, int) or isinstance(cached, bool) or not 0 <= cached <= prompt:
+        return None
+    return cached
 
 
 def usage_from_json_tail(tail: bytes) -> TokenUsage | None:

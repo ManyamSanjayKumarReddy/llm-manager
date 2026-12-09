@@ -95,6 +95,9 @@ describe("live status", () => {
     expect(within(awake as HTMLElement).getByText("GPU 1")).toBeInTheDocument();
     const asleep = screen.getByRole("heading", { name: "qwen3-vl-8b" }).closest("article");
     expect(within(asleep as HTMLElement).getByText("asleep")).toBeInTheDocument();
+    // vLLM's prefix cache since the container started; a model that does not report it shows nothing
+    expect(within(awake as HTMLElement).getByText("Cache hits").closest("div")).toHaveTextContent("25%");
+    expect(within(asleep as HTMLElement).queryByText("Cache hits")).toBeNull();
   });
 
   it("says so when no models are configured", async () => {
@@ -143,9 +146,11 @@ describe("overview", () => {
 
     const [speed, took] = screen.getAllByRole("table").filter((t) => t.classList.contains("cards")) as [HTMLElement, HTMLElement];
     const cells = (table: HTMLElement, row: number) => [...(within(table).getAllByRole("row")[row] as HTMLElement).querySelectorAll("td")].map((c) => c.textContent);
-    expect(cells(speed, 1)).toEqual(["gpt-oss-20bawake", "7", "1 · 14.3%", "2.1 smodel 180 ms", "63 t/s", "1.2 s95% 1.5 s", "900 ms"]);
-    expect(cells(took, 1)).toEqual(["gpt-oss-20bawake", "20m 0s", "10m 0s", "2m 30s", "25%", "9K", "3K"]);
+    expect(cells(speed, 1)).toEqual(["gpt-oss-20bawake", "7", "1 · 14.3%", "2.1 smodel 180 ms", "63 t/s", "1.2 s95% 1.5 s", "900 ms", "950 msawake 160 ms"]);
+    expect(cells(took, 1)).toEqual(["gpt-oss-20bawake", "20m 0s", "10m 0s", "2m 30s", "25%", "9K", "40%", "3K"]);
     expect(cells(speed, 2).slice(0, 3)).toEqual(["retiredno longer registered", "0", "0"]);
+    expect(cells(speed, 2).at(-1)).toBe("–"); // never met asleep in this range
+    expect(cells(took, 2)[6]).toBe("–"); // vLLM said nothing about its cache
     // the charts can be read without a mouse
     expect(screen.getAllByRole("button", { name: /: 5 requests, 1 failed$/ })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: /: no streamed requests$/ })).toHaveLength(1);

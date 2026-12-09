@@ -44,6 +44,8 @@ _RESERVED_FLAGS = frozenset(
         "--port",
         "--api-key",
         "--enable-sleep-mode",
+        # Not --enable-prompt-tokens-details: an on/off flag that is harmless twice, and models
+        # may already carry it in their extra arguments from before Wakeful set it.
         "--tensor-parallel-size",
         "-tp",
         "--max-model-len",
@@ -236,6 +238,7 @@ def build_run(spec: ContainerSpec, settings: Settings) -> RunCommand:
         argv += ["--tensor-parallel-size", str(len(gpus))]
     argv += [
         "--enable-sleep-mode",
+        "--enable-prompt-tokens-details",  # each answer says how much of its prompt was cached
         "--max-model-len",
         str(spec.max_model_len),
         "--max-num-seqs",

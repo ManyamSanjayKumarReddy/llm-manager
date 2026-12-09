@@ -16,6 +16,14 @@ _POLL_S = 0.5  # how often the token counters are read while waiting for a quiet
 _TOKEN_COUNTERS = re.compile(
     r"^vllm:(?:prompt|generation)_tokens_total(?:\{[^}]*\})?\s+([0-9.eE+-]+)\s*$", re.MULTILINE
 )
+# Prompt tokens looked up in vLLM's prefix cache, and those found there. vLLM 0.10 calls them
+# "gpu_prefix_cache_*", later releases "prefix_cache_*" (not "external_prefix_cache_*", which
+# counts a KV connector such as LMCache). They count since the container started. A release
+# that still reports the old names next to the new ones is read by the new ones only.
+_CACHE_COUNTERS = re.compile(
+    r"^vllm:(gpu_)?prefix_cache_(queries|hits)_total(?:\{[^}]*\})?\s+([0-9.eE+-]+)\s*$",
+    re.MULTILINE,
+)
 _VERSION = re.compile(r"(\d+)\.(\d+)")
 _SLEEP_ABORTS_FROM = (0, 17)  # first vLLM release whose /sleep aborts in-flight requests
 _PATCH_MARKER = "abortsleep"  # added to the version by scripts/vllm-abort-sleep
@@ -91,6 +99,24 @@ class VllmBackend:
             return True
         found = _VERSION.match(version)
         return found is not None and (int(found[1]), int(found[2])) >= _SLEEP_ABORTS_FROM
+
+    async def cache_counters(self, spec: ModelSpec) -> tuple[int, int] | None:
+        """Prompt tokens looked up in the prefix cache and found there, since the container started.
+
+        None if vLLM cannot be reached or does not report them.
+        """
+        try:
+            response = await self._call("GET", spec, "/metrics", timeout_s=_PROBE_TIMEOUT_S)
+        except BackendError:
+            return None
+        totals: dict[tuple[str, str], float] = {}
+        for old, kind, value in _CACHE_COUNTERS.findall(response.text):
+            key = (old, kind)  # one line per engine when vLLM runs several: add them up
+            totals[key] = totals.get(key, 0.0) + float(value)
+        for old in ("", "gpu_"):
+            if (old, "queries") in totals:
+                return int(totals[old, "queries"]), int(totals.get((old, "hits"), 0.0))
+        return None
 
     async def _counters(self, spec: ModelSpec) -> tuple[float | None, str]:
         """The engine's token total, or None plus the reason it could not be read."""
