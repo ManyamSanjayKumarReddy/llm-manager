@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from llm_manager.core.models_config import EngineConfig
@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     cookie_secure: bool = True  # False only for plain-HTTP local testing
     session_hours: float = Field(12.0, gt=0, description="absolute session lifetime")
     session_idle_minutes: float = Field(30.0, gt=0, description="idle timeout")
+
+    key_encryption_secret: SecretStr | None = Field(
+        None,
+        min_length=16,
+        description="lets admins see an API key again: new keys are also stored encrypted with "
+        "it (long and random; changing it makes the stored keys unreadable). Unset: not stored",
+    )
 
     # Login protection
     lockout_attempts: int = Field(5, ge=1, description="wrong passwords before locking")

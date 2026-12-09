@@ -316,6 +316,11 @@ class FakeAgent:
         ] = []  # containers someone else started: name, image, ports
         self.listening: list[int] = []  # ports used by programs that are not containers
         self.previewed: dict[str, Any] | None = None  # the last spec sent to /containers/preview
+        self.recreated: list[dict[str, Any]] = []  # what each recreate asked to change
+        self.recreate_fails = False  # the new container cannot start (the old one comes back)
+        self.secrets: dict[
+            str, dict[str, str]
+        ] = {}  # per container: its key and token (agent-side)
         self.calls: list[tuple[str, str]] = []
         # What "Verify this server" sees; tests change these to break something.
         self.host_facts: dict[str, Any] = {
@@ -474,6 +479,9 @@ class FakeAgent:
             if body["image"].startswith("evil/"):
                 raise HTTPException(422, "image: only these repositories are allowed here")
             self.created.append(body)
+            for secret in ("api_key", "hf_token"):
+                if body.get(secret):
+                    self.secrets.setdefault(body["name"], {})[secret] = body[secret]
             self.containers[body["name"]] = self._record(
                 body["name"], body["port"], sorted(body["gpus"]), running=True
             )
@@ -482,6 +490,63 @@ class FakeAgent:
         @app.get("/containers/{name}")
         async def one(name: str) -> dict[str, Any]:
             return get(name)
+
+        @app.get("/containers/{name}/settings")
+        async def settings(name: str) -> dict[str, Any]:
+            container = get(name)
+            made = next((c for c in self.created if c["name"] == name), {})
+            secrets = self.secrets.get(name, {})
+            return {
+                "name": name,
+                "model": container["model"],
+                "image": container["image"],
+                "port": container["port"],
+                "gpus": container["gpus"],
+                "cache_dir": made.get("cache_dir", "/root/.cache/huggingface"),
+                "has_api_key": "api_key" in secrets,
+                "has_hf_token": "hf_token" in secrets,
+                "max_model_len": made.get("max_model_len", 8192),
+                "max_num_seqs": made.get("max_num_seqs", 16),
+                "memory_share": made.get("memory_share", 0.9),
+                "allow_long_context": made.get("allow_long_context", False),
+                "tool_calling": made.get("tool_calling", False),
+                "tool_parser": made.get("tool_parser", "openai"),
+                "auto_restart": True,
+                "extra_args": made.get("extra_args", ""),
+                "memory_gb": None,
+                "cpus": None,
+            }
+
+        @app.post("/containers/{name}/recreate/preview")
+        async def preview_recreate(name: str, request: Request) -> dict[str, str]:
+            get(name)
+            self.previewed = await request.json()
+            return {"command": f"docker run -d \\\n  --name {name} \\\n  (changed)"}
+
+        @app.post("/containers/{name}/recreate")
+        async def recreate(name: str, request: Request) -> dict[str, Any]:
+            container = get(name)
+            changes = await request.json()
+            if str(changes.get("image", "")).startswith("evil/"):
+                raise HTTPException(422, "image: only these repositories are allowed here")
+            self.calls.append(("recreate", name))
+            self.recreated.append(changes)
+            self._set_running(name, running=False)  # the old one is stopped first
+            if self.recreate_fails:
+                self._set_running(name, running=True)  # and put back
+                raise HTTPException(502, "docker run failed: no such device")
+            for field in ("api_key", "hf_token"):
+                if field in changes:
+                    if changes[field] is None:
+                        self.secrets.get(name, {}).pop(field, None)
+                    else:
+                        self.secrets.setdefault(name, {})[field] = changes[field]
+            if "image" in changes:
+                container["image"] = changes["image"]
+            made = next((c for c in self.created if c["name"] == name), None)
+            if made is not None:
+                made.update({k: v for k, v in changes.items() if k not in ("api_key", "hf_token")})
+            return self._set_running(name, running=True, fresh=True)
 
         @app.post("/containers/{name}/{verb}")
         async def act(name: str, verb: str) -> dict[str, Any]:

@@ -3,12 +3,26 @@
 The one list of what is left before Wakeful is production ready and launched publicly.
 Tick an item when it is done and move it to **Done** with the date and commit.
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-09.
 
 ---
 
 ## Done
 
+- [x] **API keys can be edited, and an admin can see them again.** *Edit* changes a key's label, allowed models and
+  requests-per-minute limit (effective from its next request; audited). With `KEY_ENCRYPTION_SECRET` set, new keys are
+  also stored encrypted and *Show key* reveals one (each look audited; a revoked key's stored token is deleted; keys made
+  before cannot be shown). Without the secret nothing is kept, as before. Migration 16; new dependency `cryptography`.
+  (2026-12-09, `feature/key-edit-and-recreate`, not committed or deployed yet)
+- [x] **The command a container was created with can be read afterwards**: *Command* on each container in the
+  Containers dialog and *View command* on the model's Manage dialog (secrets shown as `********`).
+  (2026-12-09, same branch)
+- [x] **Edit and recreate a container.** The agent reads a container's settings back from Docker (its key and token stay
+  on the server), the dashboard edits them with a live command preview, and the agent swaps the container: the old one is
+  kept until the new one has started and is put back if it cannot. Refused while the model is busy; the model stays
+  registered, and a new container API key is stored for it. The name, model, port and GPUs cannot change here.
+  Needs the agent updated on each server. (2026-12-09, same branch)
+- [x] A nested popup no longer closes the popup under it (Logs, Command, Edit inside Containers). (2026-12-09)
 - [x] **An awake model that crashes is now noticed.** Wakeful checks each awake model every 5 s, and at once when a
   request to it fails (no connection, or 502/503/504 from a proxy in front of it). After three missed answers in a row it
   is marked down: requests get a clean 503, its GPU time stops, and the alert and automatic restarts follow as for any
@@ -35,8 +49,8 @@ Last updated: 2026-12-08.
 
 ## Planned (from the status list)
 
-- [ ] **Per-key priority** (`feature/key-priority`, 686fc68; its migration must become 16, since 15 is
-  the cached tokens one).
+- [ ] **Per-key priority** (`feature/key-priority`, 686fc68; its migration must become 17: 15 is
+  cached tokens, 16 is the stored API key token).
   *Remind Sanjay once the other items on this list are done.*
 - [ ] **Will it fit?** page: deployed, but needs many changes. To be discussed.
 - [ ] **Billing**: on hold, plans exist (per token vs awake GPU time, currency, rate, cost display, CSV export,
@@ -54,7 +68,7 @@ Last updated: 2026-12-08.
     - To decide: who pays wake time and the idle time before sleep (82% of awake GPU time in the 7 days; suggestion:
       in the GPU-hour price, plus a shorter `sleeps_after_s`); no charge for 5xx, 503 and timeouts; a request stopped
       for a higher priority pays only for the run that answered; equal split or weighted by tokens.
-    - Needs the next free migration (15 is cached tokens, 16 is per-key priority).
+    - Needs the next free migration (15 is cached tokens, 16 is the stored API key token, 17 is per-key priority).
 - v1 launch items:
   - [ ] Run the benchmark again, with and without Wakeful.
   - [ ] Public demo (Sanjay checks).

@@ -22,6 +22,15 @@ HfModel = Annotated[
 Token = Annotated[SecretStr, Field(max_length=512)]
 # vLLM got its "openai" tool-call parser (gpt-oss) in 0.10.2; an older image will not start with it.
 _NO_OPENAI_PARSER = re.compile(r"0\.10\.[01](?!\d)")
+OPENAI_PARSER_PROBLEM = (
+    "vLLM 0.10.1 has no 'openai' tool-call parser (it came in 0.10.2), so the "
+    "container would not start: turn tool calling off, or use a newer image"
+)
+
+
+def openai_parser_missing(image: str, tool_calling: bool, tool_parser: str) -> bool:
+    """True when tool calling asks for the 'openai' parser on an image from before 0.10.2."""
+    return _NO_OPENAI_PARSER.search(image) is not None and tool_calling and tool_parser == "openai"
 
 
 class RegisterAs(RequestSchema):
@@ -59,12 +68,8 @@ class ContainerCreate(RequestSchema):
 
     @model_validator(mode="after")
     def _parser_in_image(self) -> Self:
-        old = _NO_OPENAI_PARSER.search(self.image) is not None
-        if old and self.tool_calling and self.tool_parser == "openai":
-            raise ValueError(
-                "vLLM 0.10.1 has no 'openai' tool-call parser (it came in 0.10.2), so the "
-                "container would not start: turn tool calling off, or use a newer image"
-            )
+        if openai_parser_missing(self.image, self.tool_calling, self.tool_parser):
+            raise ValueError(OPENAI_PARSER_PROBLEM)
         return self
 
 
@@ -92,6 +97,50 @@ class ContainerOut(ResponseSchema):
     command: str | None = Field(
         None, description="the docker run command it was made with (None: made before it was kept)"
     )
+
+
+class ContainerSettings(ResponseSchema):
+    """What a container was created with. Its key and token are never shown, only whether set."""
+
+    name: str
+    model: str
+    image: str
+    port: int
+    gpus: list[int]
+    cache_dir: str
+    has_api_key: bool
+    has_hf_token: bool
+    max_model_len: int
+    max_num_seqs: int
+    memory_share: float
+    allow_long_context: bool
+    tool_calling: bool
+    tool_parser: str
+    auto_restart: bool
+    extra_args: str
+    memory_gb: int | None
+    cpus: float | None
+
+
+class ContainerRecreate(RequestSchema):
+    """New settings for a container: only the fields sent change, and null clears one.
+
+    The name, model, port and GPUs stay as they are. An API key or token that is not sent is kept.
+    """
+
+    image: Annotated[str, Field(max_length=200)] | None = None
+    api_key: ApiKeyText | None = None
+    hf_token: Token | None = None
+    max_model_len: Annotated[int, Field(ge=256)] | None = None
+    max_num_seqs: Annotated[int, Field(ge=1)] | None = None
+    memory_share: Annotated[float, Field(ge=0.1, le=0.98)] | None = None
+    allow_long_context: bool | None = None
+    tool_calling: bool | None = None
+    tool_parser: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,40}$")] | None = None
+    auto_restart: bool | None = None
+    extra_args: Annotated[str, Field(max_length=300)] | None = None
+    memory_gb: Annotated[int, Field(ge=1, le=2048)] | None = None
+    cpus: Annotated[float, Field(gt=0, le=512)] | None = None
 
 
 class PreflightFinding(ResponseSchema):

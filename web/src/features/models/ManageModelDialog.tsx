@@ -4,9 +4,11 @@ import { api } from "../../api/client";
 import type { ManagedModel, ModelChanges, Server } from "../../api/types";
 import { FormSection, PresetNumber } from "../../components/Controls";
 import { Icon } from "../../components/Icon";
-import { ModalHeader } from "../../components/Modal";
+import { Modal, ModalHeader } from "../../components/Modal";
 import { Field, Pill } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
+import { CommandDialog } from "../servers/CommandDialog";
+import { RecreateDialog } from "../servers/RecreateDialog";
 import { serverLabel } from "../servers/label";
 import { useToast } from "../toast/context";
 import { IDLES, PRIORITIES } from "./form";
@@ -34,6 +36,8 @@ export function ManageModelDialog({ model, servers, onClose, onChanged }: Props)
   const [newKey, setNewKey] = useState("");
   const [removeKey, setRemoveKey] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showCommand, setShowCommand] = useState(false);
+  const [recreating, setRecreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const idleNow = model.state === "asleep" || model.state === "down" || model.state === "starting";
   // The containers its server's agent manages, so the model can be linked to one of them.
@@ -43,6 +47,8 @@ export function ManageModelDialog({ model, servers, onClose, onChanged }: Props)
     undefined,
     model.server,
   );
+
+  const linked = (containers.data?.items ?? []).find((c) => c.name === container);
 
   async function run(action: () => Promise<unknown>, success: string, close: boolean) {
     setBusy(true);
@@ -81,6 +87,7 @@ export function ManageModelDialog({ model, servers, onClose, onChanged }: Props)
   }
 
   return (
+    <>
     <form onSubmit={save}>
       <ModalHeader title={model.name} subtitle={model.served_name ?? model.url} onClose={onClose} />
       <div className="modal-body">
@@ -124,6 +131,12 @@ export function ManageModelDialog({ model, servers, onClose, onChanged }: Props)
               </select>
             </Field>
             {containers.error ? <p className="hint dim">Could not list the containers: {containers.error}</p> : null}
+            {linked ? (
+              <div className="inline-actions">
+                <button type="button" className="btn small" onClick={() => { setShowCommand(true); }}><Icon name="eye" size={14} /> View command</button>
+                <button type="button" className="btn small" onClick={() => { setRecreating(true); }}><Icon name="sliders" size={14} /> Edit and recreate</button>
+              </div>
+            ) : null}
           </FormSection>
         ) : null}
 
@@ -162,5 +175,12 @@ export function ManageModelDialog({ model, servers, onClose, onChanged }: Props)
         )}
       </footer>
     </form>
+      <Modal open={recreating} onClose={() => { setRecreating(false); }} label="Edit container" size="lg">
+        {linked ? <RecreateDialog server={model.server} container={linked} onClose={() => { setRecreating(false); }} onRecreated={() => { setRecreating(false); onChanged(false); }} /> : null}
+      </Modal>
+      <Modal open={showCommand} onClose={() => { setShowCommand(false); }} label="Container command" size="lg">
+        {linked ? <CommandDialog container={linked} onClose={() => { setShowCommand(false); }} /> : null}
+      </Modal>
+    </>
   );
 }

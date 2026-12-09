@@ -13,9 +13,9 @@ import re
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from wakeful_agent.errors import SpecError
 from wakeful_agent.settings import Settings
@@ -85,6 +85,31 @@ class ContainerSpec(BaseModel):
     extra_args: Annotated[str, Field(max_length=300)] = ""
     memory_gb: Annotated[int | None, Field(ge=1, le=2048)] = None
     cpus: Annotated[float | None, Field(gt=0, le=512)] = None
+
+
+class ContainerChanges(BaseModel):
+    """What may change when a container is recreated; only the fields sent are changed.
+
+    A field sent as null is cleared (no API key, no memory limit). The name, model, port and GPUs
+    stay as they are: they tie the container to its model in Wakeful.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    image: Annotated[str, Field(max_length=200)] | None = None
+    cache_dir: Annotated[str, Field(max_length=300)] | None = None
+    api_key: SecretStr | None = None
+    hf_token: SecretStr | None = None
+    max_model_len: Annotated[int, Field(ge=256)] | None = None
+    max_num_seqs: Annotated[int, Field(ge=1)] | None = None
+    memory_share: Annotated[float, Field(ge=0.1, le=0.98)] | None = None
+    allow_long_context: bool | None = None
+    tool_calling: bool | None = None
+    tool_parser: Annotated[str, Field(pattern=_PARSER)] | None = None
+    auto_restart: bool | None = None
+    extra_args: Annotated[str, Field(max_length=300)] | None = None
+    memory_gb: Annotated[int, Field(ge=1, le=2048)] | None = None
+    cpus: Annotated[float, Field(gt=0, le=512)] | None = None
 
 
 @dataclass(frozen=True)
@@ -256,3 +281,103 @@ def build_run(spec: ContainerSpec, settings: Settings) -> RunCommand:
     at = argv.index(f"{LABEL_MODEL}={spec.model}") + 1  # the command is remembered on the container
     argv[at:at] = ["--label", f"{LABEL_COMMAND}={encode_label(text)}"]
     return RunCommand(argv=argv, env=env, port=spec.port, text=text)
+
+
+# ---------------------------------------------------------------- reading a container back
+_VALUE_FLAGS = {
+    "--model",
+    "--tensor-parallel-size",
+    "--max-model-len",
+    "--max-num-seqs",
+    "--gpu-memory-utilization",
+    "--tokenizer-mode",
+    "--tool-call-parser",
+    "--host",
+    "--port",
+}
+# Flags ``build_run`` writes itself: read back into fields, not into the extra arguments.
+_BOOL_FLAGS = {"--enable-sleep-mode", "--enable-prompt-tokens-details", "--enable-auto-tool-choice"}
+_GIB = 2**30
+
+
+def _flags(cmd: list[str]) -> tuple[dict[str, str], set[str], list[str]]:
+    """The vLLM arguments split into known values, known switches and everything else."""
+    values: dict[str, str] = {}
+    switches: set[str] = set()
+    extra: list[str] = []
+    i = 0
+    while i < len(cmd):
+        token = cmd[i]
+        if token in _VALUE_FLAGS and i + 1 < len(cmd):
+            values[token] = cmd[i + 1]
+            i += 2
+            continue
+        if token in _BOOL_FLAGS:
+            switches.add(token)
+        else:
+            extra.append(token)
+        i += 1
+    return values, switches, extra
+
+
+def spec_from_inspect(item: dict[str, Any]) -> ContainerSpec:
+    """The settings a managed container was created with, read from ``docker inspect``.
+
+    The secrets come from its environment, where docker keeps them. They stay in the agent: the
+    dashboard is only told whether a key or token is set.
+    """
+    config = item.get("Config") or {}
+    host = item.get("HostConfig") or {}
+    labels = config.get("Labels") or {}
+    env = dict(e.split("=", 1) for e in config.get("Env") or [] if "=" in e)
+    values, switches, extra = _flags([str(a) for a in config.get("Cmd") or []])
+    cache = next(
+        (m.get("Source") for m in item.get("Mounts") or [] if m.get("Destination") == CACHE_MOUNT),
+        None,
+    )
+    port, model, gpus = labels.get(LABEL_PORT), labels.get(LABEL_MODEL), labels.get(LABEL_GPUS)
+    if not (port and model and gpus and cache):
+        raise SpecError("this container was not made with settings Wakeful can read back")
+    memory, nano_cpus = int(host.get("Memory") or 0), int(host.get("NanoCpus") or 0)
+    try:
+        return ContainerSpec(
+            name=str(item.get("Name", "")).lstrip("/"),
+            model=model,
+            image=str(config.get("Image", "")),
+            port=int(port),
+            gpus=[int(g) for g in gpus.split(",")],
+            cache_dir=str(cache),
+            api_key=SecretStr(env["VLLM_API_KEY"]) if env.get("VLLM_API_KEY") else None,
+            hf_token=(
+                SecretStr(env["HUGGING_FACE_HUB_TOKEN"])
+                if env.get("HUGGING_FACE_HUB_TOKEN")
+                else None
+            ),
+            max_model_len=int(values.get("--max-model-len", 8192)),
+            max_num_seqs=int(values.get("--max-num-seqs", 16)),
+            memory_share=float(values.get("--gpu-memory-utilization", 0.9)),
+            allow_long_context=env.get("VLLM_ALLOW_LONG_MAX_MODEL_LEN") == "1",
+            tool_calling="--enable-auto-tool-choice" in switches,
+            tool_parser=values.get("--tool-call-parser", "openai"),
+            auto_restart=(host.get("RestartPolicy") or {}).get("Name") == "unless-stopped",
+            extra_args=" ".join(extra),
+            memory_gb=round(memory / _GIB) if memory > 0 else None,
+            cpus=round(nano_cpus / 1e9, 3) if nano_cpus > 0 else None,
+        )
+    except (ValueError, KeyError) as error:
+        raise SpecError(f"could not read this container's settings back: {error}") from error
+
+
+def with_changes(spec: ContainerSpec, changes: ContainerChanges | dict[str, Any]) -> ContainerSpec:
+    """``spec`` with the fields in ``changes`` replaced (a field sent as null is cleared)."""
+    sent = (
+        changes
+        if isinstance(changes, dict)
+        else {k: getattr(changes, k) for k in changes.model_fields_set}
+    )
+    try:
+        return ContainerSpec.model_validate({**dict(spec), **sent})
+    except ValidationError as error:  # a field that cannot be cleared was sent as null
+        first = error.errors()[0]
+        field_name = ".".join(str(part) for part in first["loc"])
+        raise SpecError(f"{field_name}: {first['msg']}") from error

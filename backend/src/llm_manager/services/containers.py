@@ -28,15 +28,19 @@ from llm_manager.core.models_config import ModelSpec
 from llm_manager.db.models import ManagedModel, Server
 from llm_manager.engine import Diagnosis, Manager, State
 from llm_manager.schemas.containers import (
+    OPENAI_PARSER_PROBLEM,
     CommandPreview,
     ContainerCreate,
     ContainerOut,
+    ContainerRecreate,
+    ContainerSettings,
     HostOut,
     LogsOut,
     PreflightFinding,
     PreflightOut,
+    openai_parser_missing,
 )
-from llm_manager.schemas.models import ModelCreate
+from llm_manager.schemas.models import ModelCreate, ModelUpdate
 from llm_manager.schemas.verify import SystemOut
 from llm_manager.services.agents import AgentClient
 from llm_manager.services.audit import AuditService
@@ -307,6 +311,112 @@ class ContainerService:
             runtime = self._manager.models.get(model.name)
             if runtime is not None and runtime.state is State.DOWN:  # not answering yet: loading
                 self._manager.begin_loading(model.name)
+        return self._out(raw, model)
+
+    @staticmethod
+    def _recreate_payload(body: ContainerRecreate) -> dict[str, Any]:
+        """What the agent is sent: only the fields set (nulls included), secrets in the clear."""
+        payload = body.model_dump(exclude_unset=True)
+        for secret in ("api_key", "hf_token"):
+            if payload.get(secret) is not None:
+                payload[secret] = payload[secret].get_secret_value()
+        return payload
+
+    async def settings(self, server_name: str, container: str) -> ContainerSettings:
+        """What a container was created with (read back by the agent; no key or token)."""
+        _, agent = await self._agent(server_name)
+        return ContainerSettings.model_validate(
+            await agent.call("GET", f"/containers/{container}/settings")
+        )
+
+    async def preview_recreate(
+        self, server_name: str, container: str, body: ContainerRecreate
+    ) -> CommandPreview:
+        """The command the recreated container would be made with. Nothing is touched."""
+        _, agent = await self._agent(server_name)
+        await self._check_parser(agent, container, body)
+        raw = await agent.call(
+            "POST", f"/containers/{container}/recreate/preview", json=self._recreate_payload(body)
+        )
+        return CommandPreview(**raw)
+
+    @staticmethod
+    async def _check_parser(agent: AgentClient, container: str, body: ContainerRecreate) -> None:
+        """Refuse tool calling with the 'openai' parser on an image from before 0.10.2."""
+        current = await agent.call("GET", f"/containers/{container}/settings")
+        merged = {**current, **body.model_dump(exclude_unset=True)}
+        if openai_parser_missing(
+            str(merged["image"]), bool(merged["tool_calling"]), str(merged["tool_parser"])
+        ):
+            raise InvalidInputError(OPENAI_PARSER_PROBLEM)
+
+    async def recreate(
+        self,
+        server_name: str,
+        container: str,
+        body: ContainerRecreate,
+        *,
+        actor: str,
+        ip: str | None,
+    ) -> ContainerOut:
+        """Replace a container by one with changed settings (refused while its model is busy).
+
+        The model stays registered, and a new API key is stored for it too. If the new container
+        cannot start, the old one is put back.
+        """
+        if not body.model_fields_set:
+            raise InvalidInputError("nothing to change")
+        server, agent = await self._agent(server_name)
+        current: dict[str, Any] = await agent.call("GET", f"/containers/{container}")
+        await self._check_parser(agent, container, body)
+        model = await self._backing_model(server, container, current.get("port"))
+        if model is not None:
+            self._manager.require_quiet(model.name, "recreate its container")
+        gpus = current.get("gpus") or (sorted(model.gpus) if model is not None else [])
+        # A model awake on its GPUs would make the new container run out of memory while it loads.
+        await self._manager.make_room(
+            server_name,
+            [int(g) for g in gpus],
+            action=f"recreate {container}",
+            keep=model.name if model is not None else None,
+        )
+        if model is not None and model.name in self._manager.models:
+            self._manager.begin_loading(model.name)
+        try:
+            raw: dict[str, Any] = await agent.call(
+                "POST",
+                f"/containers/{container}/recreate",
+                json=self._recreate_payload(body),
+                change=True,
+                long=True,
+            )
+        except BaseException:
+            if model is not None:
+                self._manager.end_loading(model.name)
+            raise
+        # The names of what changed, never the values: some are secrets.
+        await self._audit.record(
+            actor,
+            "container.recreate",
+            target=f"{server_name}/{container}",
+            ip=ip,
+            detail=", ".join(sorted(body.model_fields_set)),
+        )
+        if model is not None:
+            if "api_key" in body.model_fields_set:  # Wakeful must call it with the new key
+                await self._models.update(
+                    model.name,
+                    ModelUpdate(backend_api_key=body.api_key)
+                    if body.api_key is not None
+                    else ModelUpdate(clear=["backend_api_key"]),
+                    actor=actor,
+                    ip=ip,
+                )
+            if model.stopped_by_admin:
+                await ManagedModel.filter(id=model.id).update(stopped_by_admin=False)
+            self._manager.hold(model.name, False)
+            self._manager.fresh(model.name)  # a new container: nothing old runs in it
+            await self._manager.refresh(model.name)
         return self._out(raw, model)
 
     async def _change(

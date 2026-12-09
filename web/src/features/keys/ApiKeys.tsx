@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 
 import { api } from "../../api/client";
-import type { CreatedApiKey } from "../../api/types";
+import type { ApiKey, CreatedApiKey } from "../../api/types";
 import { Switch } from "../../components/Controls";
 import { Modal } from "../../components/Modal";
 import { Empty, Field, PageHead, Pill } from "../../components/ui";
@@ -13,6 +13,7 @@ import { usePagedList } from "../../hooks/usePagedList";
 import { ago } from "../../lib/format";
 import { Link } from "../../router/Link";
 import { useToast } from "../toast/context";
+import { EditKeyForm, ModelChoice, ShownKey } from "./KeyDialogs";
 
 export function ApiKeys() {
   const toast = useToast();
@@ -24,6 +25,16 @@ export function ApiKeys() {
   const models = useAsync(async () => Object.keys((await api.status()).models));
   const [created, setCreated] = useState<CreatedApiKey>();
   const [revoking, setRevoking] = useState<{ id: string; label: string }>();
+  const [editing, setEditing] = useState<ApiKey>();
+  const [shown, setShown] = useState<{ label: string; token: string }>();
+
+  async function show(key: ApiKey) {
+    try {
+      setShown({ label: key.label, token: (await api.revealKey(key.id)).token });
+    } catch (err) {
+      toast.show("error", err instanceof Error ? err.message : "Could not show the key.");
+    }
+  }
 
   async function revoke() {
     if (!revoking) return;
@@ -76,7 +87,11 @@ export function ApiKeys() {
                       <td data-label="Status">{key.revoked_at ? <Pill tone="bad">revoked</Pill> : <Pill tone="ok">active</Pill>}</td>
                       <td data-label="" className="r">
                         {key.revoked_at ? null : (
-                          <button className="btn small danger" type="button" onClick={() => { setRevoking({ id: key.id, label: key.label }); }}>Revoke</button>
+                          <div className="row-actions">
+                            {key.can_reveal ? <button className="btn small" type="button" onClick={() => void show(key)}>Show key</button> : null}
+                            <button className="btn small" type="button" onClick={() => { setEditing(key); }}>Edit</button>
+                            <button className="btn small danger" type="button" onClick={() => { setRevoking({ id: key.id, label: key.label }); }}>Revoke</button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -89,6 +104,12 @@ export function ApiKeys() {
         </section>
       </div>
 
+      <Modal open={editing !== undefined} onClose={() => { setEditing(undefined); }} label="Edit key" size="md">
+        {editing ? <EditKeyForm apiKey={editing} modelNames={models.data ?? []} onSaved={() => { setEditing(undefined); void keys.reload(); }} onCancel={() => { setEditing(undefined); }} /> : null}
+      </Modal>
+      <Modal open={shown !== undefined} onClose={() => { setShown(undefined); }} label="Key" size="md">
+        {shown ? <ShownKey label={shown.label} token={shown.token} onClose={() => { setShown(undefined); }} /> : null}
+      </Modal>
       <Modal open={revoking !== undefined} onClose={() => { setRevoking(undefined); }} label="Revoke key">
         <form method="dialog" onSubmit={(e) => { e.preventDefault(); void revoke(); }}>
           <h2>Revoke “{revoking?.label}”?</h2>
@@ -117,7 +138,11 @@ function NewToken({ created, onDone }: { created: CreatedApiKey; onDone: () => v
     <section className="surface token-card">
       <div>
         <h2>“{created.label}” is ready</h2>
-        <p className="dim">Copy the key now. It is shown only once and cannot be recovered, only replaced.</p>
+        <p className="dim">
+          {created.can_reveal
+            ? "Copy it now. An admin can also see it again later with “Show key”."
+            : "Copy the key now. It is shown only once and cannot be recovered, only replaced."}
+        </p>
         <code className="token-box">{created.token}</code>
         <p className="hint dim">Use it with the base URL and model names on the <Link to="/connect">Connect</Link> page.</p>
         <div className="row">
@@ -164,17 +189,7 @@ function NewKeyForm(props: { modelNames: string[]; onCreated: (key: CreatedApiKe
           <input className="input" type="number" min={1} max={100000} placeholder="Unlimited" value={rpm} onChange={(e) => { setRpm(e.target.value); }} />
         </Field>
       </div>
-      <div className="field">
-        <span>Allowed models · none selected means all</span>
-        <div className="chips">
-          {props.modelNames.map((name) => (
-            <label key={name} className="chip-check">
-              <input type="checkbox" checked={chosen.includes(name)} onChange={(e) => { setChosen((prev) => (e.target.checked ? [...prev, name] : prev.filter((n) => n !== name))); }} />
-              <span>{name}</span>
-            </label>
-          ))}
-        </div>
-      </div>
+      <ModelChoice names={props.modelNames} chosen={chosen} onChange={setChosen} />
       <div><button className="btn primary" type="submit">Create key</button></div>
     </form>
   );

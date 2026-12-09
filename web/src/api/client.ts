@@ -4,6 +4,9 @@
 import type {
   AccessToken,
   ApiKey,
+  ApiKeyChanges,
+  ContainerChanges,
+  ContainerSettings,
   AuditEntry,
   CommandPreview,
   Container,
@@ -214,6 +217,11 @@ export const api = {
   startContainer: (server: string, name: string) => request<Container>("POST", `/api/servers/${id(server)}/containers/${id(name)}/start`),
   stopContainer: (server: string, name: string) => request<Container>("POST", `/api/servers/${id(server)}/containers/${id(name)}/stop`),
   restartContainer: (server: string, name: string) => request<Container>("POST", `/api/servers/${id(server)}/containers/${id(name)}/restart`),
+  containerSettings: (server: string, name: string) => request<ContainerSettings>("GET", `/api/servers/${id(server)}/containers/${id(name)}/settings`),
+  previewRecreate: (server: string, name: string, changes: ContainerChanges) =>
+    request<CommandPreview>("POST", `/api/servers/${id(server)}/containers/${id(name)}/recreate/preview`, changes),
+  recreateContainer: (server: string, name: string, changes: ContainerChanges) =>
+    request<Container>("POST", `/api/servers/${id(server)}/containers/${id(name)}/recreate`, changes),
   /** ``removeModel`` must be true when a model is registered for the container. */
   removeContainer: (server: string, name: string, removeModel: boolean) =>
     send("DELETE", `/api/servers/${id(server)}/containers/${id(name)}?remove_model=${removeModel}`),
@@ -231,6 +239,8 @@ export const api = {
 
   keys: (q: ListQuery & { q?: string; status?: string }) => request<Page<ApiKey>>("GET", `/api/keys${query(q)}`),
   createKey: (key: NewApiKey) => request<CreatedApiKey>("POST", "/api/keys", key),
+  updateKey: (keyId: string, changes: ApiKeyChanges) => request<ApiKey>("PATCH", `/api/keys/${id(keyId)}`, changes),
+  revealKey: (keyId: string) => request<{ token: string }>("POST", `/api/keys/${id(keyId)}/reveal`),
   revokeKey: (keyId: string) => send("DELETE", `/api/keys/${id(keyId)}`),
 
   accessTokens: () => request<AccessToken[]>("GET", "/api/access-tokens"),

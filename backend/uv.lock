@@ -800,6 +800,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aerich" },
     { name = "argon2-cffi" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
@@ -821,6 +822,7 @@ dev = [
 requires-dist = [
     { name = "aerich", specifier = ">=0.10.1" },
     { name = "argon2-cffi", specifier = ">=25.1.0" },
+    { name = "cryptography", specifier = ">=46" },
     { name = "fastapi", specifier = ">=0.162.4" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic", specifier = ">=2.14.3" },

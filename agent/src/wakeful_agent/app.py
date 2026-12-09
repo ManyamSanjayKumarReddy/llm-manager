@@ -22,10 +22,18 @@ from wakeful_agent.schemas import (
     LogsOut,
     PreflightOut,
     PreviewOut,
+    SettingsOut,
     SystemOut,
 )
 from wakeful_agent.settings import Settings
-from wakeful_agent.spec import ContainerSpec, build_run, check_image
+from wakeful_agent.spec import (
+    ContainerChanges,
+    ContainerSpec,
+    build_run,
+    check_image,
+    spec_from_inspect,
+    with_changes,
+)
 from wakeful_agent.tunnel import Tunnel
 
 log = logging.getLogger(__name__)
@@ -74,7 +82,7 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
         lifespan=lifespan,
     )
     token = settings.token.encode()
-    changes = asyncio.Lock()  # one container change at a time
+    changes_lock = asyncio.Lock()  # one container change at a time
 
     def require_token(authorization: Annotated[str | None, Header()] = None) -> None:
         supplied = (authorization or "").removeprefix("Bearer ").strip().encode()
@@ -155,7 +163,7 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
             # Not under the lock: downloading can take minutes and must not hold up other changes.
             log.info("downloading image %s for %s", spec.image, spec.name)
             await docker.pull(spec.image)
-        async with changes:
+        async with changes_lock:
             await _ensure_unused(spec.name)
             try:
                 await docker.run(command)
@@ -169,27 +177,81 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
             log.info("created container %s (%s) on port %s", spec.name, spec.image, spec.port)
         return await docker.get(spec.name)
 
+    async def _new_spec(name: str, changes: ContainerChanges) -> tuple[ContainerSpec, bool]:
+        """The container's settings with ``changes`` applied, and whether it is running now."""
+        item = await docker.raw(name)
+        spec = with_changes(spec_from_inspect(item), changes)
+        return spec, bool((item.get("State") or {}).get("Running"))
+
+    @app.get("/containers/{name}/settings", dependencies=auth)
+    async def container_settings(name: str) -> SettingsOut:
+        """What the container was created with (never its key or token, only whether set)."""
+        spec = spec_from_inspect(await docker.raw(name))
+        return SettingsOut(
+            **spec.model_dump(exclude={"api_key", "hf_token"}),
+            has_api_key=spec.api_key is not None,
+            has_hf_token=spec.hf_token is not None,
+        )
+
+    @app.post("/containers/{name}/recreate/preview", dependencies=auth)
+    async def preview_recreate(name: str, changes: ContainerChanges) -> PreviewOut:
+        """The command the recreated container would be made with; nothing is touched."""
+        spec, _ = await _new_spec(name, changes)
+        return PreviewOut(command=build_run(spec, settings).text)
+
+    @app.post("/containers/{name}/recreate", dependencies=auth)
+    async def recreate_container(name: str, changes: ContainerChanges) -> ContainerOut:
+        """Replace the container by one made from its own settings plus ``changes``.
+
+        Everything is checked before anything is touched. The old container is stopped and kept
+        under another name until the new one has started; if that fails, it is put back.
+        """
+        spec, was_running = await _new_spec(name, changes)
+        command = build_run(spec, settings)
+        if not await docker.image_present(spec.image):
+            log.info("downloading image %s for %s", spec.image, name)
+            await docker.pull(spec.image)  # not under the lock: it can take minutes
+        parked = f"{name}.replaced"
+        async with changes_lock:
+            with contextlib.suppress(AgentError):
+                await docker.remove(parked)  # left over from an interrupted attempt
+            await docker.stop(name)
+            await docker.rename(name, parked)
+            try:
+                await docker.run(command)
+            except AgentError:
+                with contextlib.suppress(AgentError):
+                    await docker.remove(name)  # a half-made new one
+                await docker.rename(parked, name)
+                if was_running:
+                    with contextlib.suppress(AgentError):
+                        await docker.start(name)
+                raise
+            await docker.remove(parked)
+            log.info("recreated container %s (%s)", name, spec.image)
+        return await docker.get(name)
+
     @app.post("/containers/{name}/start", dependencies=auth)
     async def start_container(name: str) -> ContainerOut:
-        async with changes:
+        async with changes_lock:
             await docker.start(name)
         return await docker.get(name)
 
     @app.post("/containers/{name}/stop", dependencies=auth)
     async def stop_container(name: str) -> ContainerOut:
-        async with changes:
+        async with changes_lock:
             await docker.stop(name)
         return await docker.get(name)
 
     @app.post("/containers/{name}/restart", dependencies=auth)
     async def restart_container(name: str) -> ContainerOut:
-        async with changes:
+        async with changes_lock:
             await docker.restart(name)
         return await docker.get(name)
 
     @app.delete("/containers/{name}", dependencies=auth, status_code=status.HTTP_204_NO_CONTENT)
     async def remove_container(name: str) -> Response:
-        async with changes:
+        async with changes_lock:
             await docker.remove(name)
         log.info("removed container %s", name)
         return Response(status_code=status.HTTP_204_NO_CONTENT)

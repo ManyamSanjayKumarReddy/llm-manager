@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import httpx
 
 from llm_manager.core.settings import Settings
+from llm_manager.core.vault import Vault
 from llm_manager.engine import Manager
 from llm_manager.services.access_tokens import AccessTokenService
 from llm_manager.services.api_keys import ApiKeyService
@@ -75,7 +76,14 @@ def build_container(
         fit=FitService(manager, containers, ModelFilesReader(http)),
         verify=VerifyService(containers, audit, settings.vllm_image),
         access_tokens=AccessTokenService(audit),
-        api_keys=ApiKeyService(audit),
+        api_keys=ApiKeyService(
+            audit,
+            Vault(
+                settings.key_encryption_secret.get_secret_value()
+                if settings.key_encryption_secret
+                else None
+            ),
+        ),
         stats=StatsService(),
         usage=UsageService(),
         overview=OverviewService(),

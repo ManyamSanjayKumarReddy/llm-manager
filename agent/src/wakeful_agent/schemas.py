@@ -24,6 +24,29 @@ class ContainerOut(BaseModel):
     )
 
 
+class SettingsOut(BaseModel):
+    """What a container was created with. The key and token are never sent, only whether set."""
+
+    name: str
+    model: str
+    image: str
+    port: int
+    gpus: list[int]
+    cache_dir: str
+    has_api_key: bool
+    has_hf_token: bool
+    max_model_len: int
+    max_num_seqs: int
+    memory_share: float
+    allow_long_context: bool
+    tool_calling: bool
+    tool_parser: str
+    auto_restart: bool
+    extra_args: str
+    memory_gb: int | None
+    cpus: float | None
+
+
 class LogsOut(BaseModel):
     """The tail of a container's output."""
 

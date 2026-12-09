@@ -103,6 +103,32 @@ describe("Containers on a server", () => {
     expect(await within(dialog).findByRole("button", { name: "Start vllm-a" })).toBeInTheDocument();
   });
 
+  it("shows the command a container was created with, even long after", async () => {
+    base([server("box", { has_agent: true, agent_url: "https://a" })], {
+      "GET /api/servers/box/host": () => ({ body: host }),
+      "GET /api/servers/box/containers": (_, q) => ({
+        body: page([
+          container("vllm-a", { command: "docker run -d \\\n  --name vllm-a \\\n  -e HF_TOKEN=********" }),
+          container("vllm-old", { port: 8027 }),
+        ], q),
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Containers" }));
+    const dialog = await screen.findByRole("dialog", { name: "Containers" });
+    await user.click(await within(dialog).findByRole("button", { name: "Command of vllm-a" }));
+    const shown = await screen.findByRole("dialog", { name: "Container command" });
+    expect(within(shown).getByLabelText("Container command")).toHaveTextContent("--name vllm-a");
+    expect(within(shown).getByLabelText("Container command")).toHaveTextContent("HF_TOKEN=********");
+    expect(within(shown).getByText(/hidden as \*{8}/)).toBeInTheDocument();
+    await user.click(within(shown).getByText("Close"));
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Container command" })).not.toBeInTheDocument(); });
+
+    await user.click(within(dialog).getByRole("button", { name: "Command of vllm-old" }));
+    expect(await screen.findByText(/made before Wakeful kept its command/)).toBeInTheDocument();
+  });
+
   it("says why a model is down or still starting, right on its container", async () => {
     base([server("box", { has_agent: true, agent_url: "https://a" })], {
       "GET /api/servers/box/host": () => ({ body: host }),

@@ -3,11 +3,12 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from llm_manager.core import security
 from llm_manager.core.errors import InvalidInputError, NotFoundError, RateLimitedError
+from llm_manager.core.vault import Vault
 from llm_manager.db.models import ApiKey, User
 from llm_manager.services.audit import AuditService
 
@@ -33,10 +34,15 @@ class ApiPrincipal:
 
 
 class ApiKeyService:
-    """Creates, verifies and revokes API keys. Only SHA-256 digests are stored."""
+    """Creates, verifies, edits and revokes API keys.
 
-    def __init__(self, audit: AuditService) -> None:
+    Keys are found by their SHA-256 digest. With a ``vault`` secret configured, the token is also
+    kept encrypted so an admin can see it again; without one it is shown once and then gone.
+    """
+
+    def __init__(self, audit: AuditService, vault: Vault | None = None) -> None:
         self._audit = audit
+        self._vault = vault or Vault(None)
         self._limiters: dict[UUID, security.SlidingWindowLimiter] = {}
         self._last_touched: dict[UUID, float] = {}
 
@@ -50,7 +56,7 @@ class ApiKeyService:
         actor: str,
         ip: str | None = None,
     ) -> tuple[ApiKey, str]:
-        """Create a key. The plain token is returned once and never stored."""
+        """Create a key. The plain token is returned here; it is stored only encrypted (or not)."""
         label = label.strip()
         if not label:
             raise InvalidInputError("label must not be empty")
@@ -62,6 +68,7 @@ class ApiKeyService:
             created_by=created_by,
             allowed_models=allowed_models or None,
             rpm_limit=rpm_limit,
+            sealed_token=self._vault.seal(token),
         )
         await self._audit.record(actor, "apikey.create", target=label, ip=ip, detail=key.prefix)
         return key, token
@@ -113,11 +120,76 @@ class ApiKeyService:
         """Every key, newest first, with its creator loaded."""
         return await ApiKey.all().order_by("-created_at").select_related("created_by")
 
-    async def revoke(self, key_id: UUID, *, actor: str, ip: str | None) -> None:
-        """Revoke a key. It stops working immediately."""
-        key = await ApiKey.filter(id=key_id, revoked_at__isnull=True).first()
+    async def _active(self, key_id: UUID) -> ApiKey:
+        key = (
+            await ApiKey.filter(id=key_id, revoked_at__isnull=True)
+            .select_related("created_by")
+            .first()
+        )
         if key is None:
             raise NotFoundError("key not found or already revoked")
+        return key
+
+    async def update(
+        self, key_id: UUID, changes: dict[str, Any], *, actor: str, ip: str | None
+    ) -> ApiKey:
+        """Change a live key's label, models or rate limit. ``None`` for the last two lifts them.
+
+        It takes effect on the key's next request: keys are looked up on every call.
+        """
+        key = await self._active(key_id)
+        said: list[str] = []
+        if "label" in changes:
+            label = (changes["label"] or "").strip()
+            if not label:
+                raise InvalidInputError("label must not be empty")
+            if label != key.label:
+                said.append(f"label {key.label!r} -> {label!r}")
+                key.label = label
+        if "allowed_models" in changes:
+            models = changes["allowed_models"] or None
+            if models != key.allowed_models:
+                said.append(f"models {_models(key.allowed_models)} -> {_models(models)}")
+                key.allowed_models = models
+        if "rpm_limit" in changes and changes["rpm_limit"] != key.rpm_limit:
+            said.append(
+                f"rpm {key.rpm_limit or 'unlimited'} -> {changes['rpm_limit'] or 'unlimited'}"
+            )
+            key.rpm_limit = changes["rpm_limit"]
+        if said:
+            await key.save(update_fields=["label", "allowed_models", "rpm_limit"])
+            await self._audit.record(
+                actor, "apikey.update", target=key.label, ip=ip, detail="; ".join(said)
+            )
+        return key
+
+    async def reveal(self, key_id: UUID, *, actor: str, ip: str | None) -> str:
+        """The key's token, for an admin who needs to see it again (this is audited)."""
+        key = await self._active(key_id)
+        if not self._vault.enabled:
+            raise InvalidInputError(
+                "keys are not being kept: set KEY_ENCRYPTION_SECRET on the server to enable this"
+            )
+        if not key.sealed_token:
+            raise InvalidInputError(
+                "this key was made before keys were kept, so it cannot be shown: replace it"
+            )
+        token = self._vault.open(key.sealed_token)
+        if token is None:
+            raise InvalidInputError(
+                "this key cannot be read with the current KEY_ENCRYPTION_SECRET: replace it"
+            )
+        await self._audit.record(actor, "apikey.reveal", target=key.label, ip=ip, detail=key.prefix)
+        return token
+
+    async def revoke(self, key_id: UUID, *, actor: str, ip: str | None) -> None:
+        """Revoke a key. It stops working immediately, and its stored token is dropped."""
+        key = await self._active(key_id)
         key.revoked_at = datetime.now(UTC)
-        await key.save(update_fields=["revoked_at"])
+        key.sealed_token = None
+        await key.save(update_fields=["revoked_at", "sealed_token"])
         await self._audit.record(actor, "apikey.revoke", target=key.label, ip=ip)
+
+
+def _models(allowed: list[str] | None) -> str:
+    return ",".join(allowed) if allowed else "all"

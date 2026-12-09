@@ -26,7 +26,8 @@ export function Modal({ open, onClose, children, label, size = "sm" }: ModalProp
       ref={ref}
       className={{ sm: undefined, md: "modal-md", lg: "modal-lg", fit: "modal-lg hug" }[size]}
       aria-label={label}
-      onClose={onClose}
+      // React passes a nested dialog's close up to this one: only react to our own.
+      onClose={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
     >
       {open ? children : null}

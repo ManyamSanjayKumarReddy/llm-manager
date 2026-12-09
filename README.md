@@ -136,7 +136,7 @@ CLI (from `backend/`): `uv run llm-manager list-users | reset-password | unlock-
   page says at what time it can be tried again; usernames that do not exist behave the same way.
 - Sessions: random token (SHA-256 stored), `__Host-` cookie that is `HttpOnly`, `Secure`, `SameSite=Strict`; CSRF header and
   same-origin check on every change; strict Content-Security-Policy, HSTS, no framing.
-- API keys for programs: shown once, stored hashed, model allow-list, per-minute limit, revocable. Cookies don't work on `/v1`; keys don't work on `/api`.
+- API keys for programs: stored hashed, model allow-list, per-minute limit, revocable, and editable (label, models, limit; effective from the key's next request). Only admins can see them. Without `KEY_ENCRYPTION_SECRET` a key is shown once, at creation. With it, new keys are also stored **encrypted** (Fernet) so an admin can use *Show key* later; each look is audited, a revoked key's stored token is deleted, and keys made before the secret was set cannot be shown. Anyone who gets both the database and the secret can read the kept keys, and changing the secret makes them unreadable. Cookies don't work on `/v1`; keys don't work on `/api`.
 - A container's own API key is stored in the database (needed to call it). It is never returned by the API, logged, or audited.
   Skip it if the container is bound to `127.0.0.1`, which the generated command does.
 - Roles `admin` and `viewer`; the last admin can't be removed; every change is audited. Prompts and answers are never stored.

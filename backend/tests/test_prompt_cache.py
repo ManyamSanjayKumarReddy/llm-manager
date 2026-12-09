@@ -182,7 +182,7 @@ async def test_once_a_model_reports_its_cache_a_silent_answer_counts_as_none_cac
         return await RequestLog.filter(model="b").count() == 3
 
     await eventually(logged)
-    rows = await RequestLog.filter(model="b").order_by("id").values_list("cached_tokens", flat=True)
+    rows = [r.cached_tokens for r in await RequestLog.filter(model="b").order_by("id")]
     assert rows == [None, 4, 0]
 
     assert runtime.reports_cached

@@ -10,8 +10,10 @@ import { useAsync } from "../../hooks/useAsync";
 import { usePagedList } from "../../hooks/usePagedList";
 import { Link } from "../../router/Link";
 import { useToast } from "../toast/context";
+import { CommandDialog } from "./CommandDialog";
 import { HostStatsView } from "./HostStats";
 import { LogsDialog } from "./LogsDialog";
+import { RecreateDialog } from "./RecreateDialog";
 
 interface Props {
   server: Server;
@@ -42,6 +44,8 @@ export function ContainersDialog({ server, onClose, onChanged }: Props) {
   const [busy, setBusy] = useState<string>();
   const [removing, setRemoving] = useState<Container>();
   const [logsOf, setLogsOf] = useState<string>();
+  const [commandOf, setCommandOf] = useState<Container>();
+  const [editing, setEditing] = useState<Container>();
 
   async function act(verb: "start" | "stop" | "restart", c: Container) {
     setBusy(c.name);
@@ -109,6 +113,8 @@ export function ContainersDialog({ server, onClose, onChanged }: Props) {
                 )}
                 <button type="button" className="btn small" disabled={busy === c.name} onClick={() => void act("restart", c)} aria-label={`Restart ${c.name}`}><Icon name="refresh" size={14} /> Restart</button>
                 <button type="button" className="btn small" onClick={() => { setLogsOf(c.name); }} aria-label={`Logs of ${c.name}`}><Icon name="terminal" size={14} /> Logs</button>
+                <button type="button" className="btn small" disabled={busy === c.name} onClick={() => { setEditing(c); }} aria-label={`Edit ${c.name}`}><Icon name="sliders" size={14} /> Edit</button>
+                <button type="button" className="btn small" onClick={() => { setCommandOf(c); }} aria-label={`Command of ${c.name}`}><Icon name="eye" size={14} /> Command</button>
                 <button type="button" className="btn small danger right" disabled={busy === c.name} onClick={() => { setRemoving(c); }} aria-label={`Remove ${c.name}`}><Icon name="trash" size={14} /> Remove</button>
               </div>
             </li>
@@ -126,6 +132,14 @@ export function ContainersDialog({ server, onClose, onChanged }: Props) {
             onRemoved={() => { setRemoving(undefined); onChanged(); void list.reload(); }}
           />
         ) : null}
+      </Modal>
+
+      <Modal open={editing !== undefined} onClose={() => { setEditing(undefined); }} label="Edit container" size="lg">
+        {editing ? <RecreateDialog server={server.name} container={editing} onClose={() => { setEditing(undefined); }} onRecreated={() => { setEditing(undefined); onChanged(); void list.reload(); }} /> : null}
+      </Modal>
+
+      <Modal open={commandOf !== undefined} onClose={() => { setCommandOf(undefined); }} label="Container command" size="lg">
+        {commandOf ? <CommandDialog container={commandOf} onClose={() => { setCommandOf(undefined); }} /> : null}
       </Modal>
 
       <Modal open={logsOf !== undefined} onClose={() => { setLogsOf(undefined); }} label="Container logs" size="lg">

@@ -72,8 +72,11 @@ class ApiKey(Model):
     created_at = fields.DatetimeField(auto_now_add=True)
     last_used_at = fields.DatetimeField(null=True)
     revoked_at = fields.DatetimeField(null=True)
-    allowed_models = fields.JSONField[list[str]](null=True)  # None = all models
+    allowed_models: list[str] | None = fields.JSONField[list[str]](null=True)  # None = all
     rpm_limit = fields.IntField(null=True)  # None = unlimited
+    sealed_token: str | None = fields.TextField(
+        null=True
+    )  # the token, encrypted (see core/vault.py)
 
     class Meta:
         """Table options."""

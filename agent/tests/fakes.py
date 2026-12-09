@@ -1,5 +1,7 @@
 """An in-memory Docker and host reader, so the agent is tested without Docker or GPUs."""
 
+from typing import Any
+
 from wakeful_agent.errors import AgentError, NotFoundError
 from wakeful_agent.schemas import (
     ContainerOut,
@@ -19,6 +21,45 @@ from wakeful_agent.spec import (
 )
 
 
+def inspect_of(command: RunCommand, *, running: bool = True) -> dict[str, Any]:
+    """What ``docker inspect`` would say about the container this command makes (the parts used)."""
+    argv, env = command.argv, command.env
+    image_at = argv.index("--ipc=host") + 1
+    labels: dict[str, str] = {}
+    env_list: list[str] = []
+    mounts: list[dict[str, str]] = []
+    host: dict[str, Any] = {"RestartPolicy": {"Name": "no"}}
+    for i, arg in enumerate(argv[:image_at]):
+        value = argv[i + 1] if i + 1 < len(argv) else ""
+        if arg == "--label":
+            key, _, text = value.partition("=")
+            labels[key] = text
+        elif arg == "-e":  # "-e NAME" takes the value from docker's own environment
+            env_list.append(value if "=" in value else f"{value}={env[value]}")
+        elif arg == "-v":
+            source, _, rest = value.partition(":")
+            mounts.append({"Source": source, "Destination": rest})
+        elif arg == "--restart":
+            host["RestartPolicy"] = {"Name": value}
+        elif arg == "--memory":
+            host["Memory"] = int(value.removesuffix("g")) * 2**30
+        elif arg == "--cpus":
+            host["NanoCpus"] = int(float(value) * 1e9)
+    return {
+        "Name": "/" + argv[argv.index("--name") + 1],
+        "Created": "2026-11-17T00:00:00Z",
+        "State": {"Running": running, "Status": "running" if running else "exited"},
+        "Config": {
+            "Image": argv[image_at],
+            "Labels": labels,
+            "Env": env_list,
+            "Cmd": argv[image_at + 1 :],
+        },
+        "HostConfig": host,
+        "Mounts": mounts,
+    }
+
+
 class FakeDocker:
     """Containers kept in a dict; ``foreign`` holds ones the agent did not create."""
 
@@ -32,6 +73,8 @@ class FakeDocker:
         self.run_fails_after_creating = False
         self.unpullable: set[str] = set()
         self.calls: list[tuple[str, str]] = []
+        self.commands: dict[str, RunCommand] = {}  # what made each container
+        self.fail_next_run = False  # docker refuses to make the container at all
 
     def _managed(self, name: str) -> ContainerOut:
         if name not in self.containers:
@@ -79,10 +122,24 @@ class FakeDocker:
             raise AgentError(f"docker pull failed: {image} not found", 502)
         self.images.add(image)
 
+    async def raw(self, name: str) -> dict[str, Any]:
+        container = self._managed(name)
+        return inspect_of(self.commands[name], running=container.running)
+
+    async def rename(self, name: str, new_name: str) -> None:
+        self._managed(name)
+        self.calls.append(("rename", f"{name} {new_name}"))
+        self.containers[new_name] = self.containers.pop(name).model_copy(update={"name": new_name})
+        self.commands[new_name] = self.commands.pop(name)
+
     async def run(self, command: RunCommand) -> None:
         self.runs.append(command)
         argv = command.argv
         name = argv[argv.index("--name") + 1]
+        if self.fail_next_run:
+            self.fail_next_run = False
+            raise AgentError("docker run failed: no such device", 502)
+        self.commands[name] = command
         if name in self.foreign:
             raise AgentError("docker run failed: name already in use", 502)
         labels = {
@@ -138,6 +195,7 @@ class FakeDocker:
         self._managed(name)
         self.calls.append(("remove", name))
         del self.containers[name]
+        self.commands.pop(name, None)
 
     async def logs(self, name: str, tail: int) -> tuple[str, bool]:
         self._managed(name)

@@ -10,6 +10,8 @@ from llm_manager.schemas.containers import (
     CommandPreview,
     ContainerCreate,
     ContainerOut,
+    ContainerRecreate,
+    ContainerSettings,
     HostOut,
     LogsOut,
     PreflightOut,
@@ -70,6 +72,37 @@ async def create_container(
     """Create a vLLM container (and, if asked, register it as a model)."""
     return await container.containers.create(
         server, body, actor=admin.username, ip=client_ip(request, container)
+    )
+
+
+@router.get("/containers/{name}/settings")
+async def container_settings(
+    server: str, name: str, _: AdminDep, container: ContainerDep
+) -> ContainerSettings:
+    """What the container was created with (never its API key or token)."""
+    return await container.containers.settings(server, name)
+
+
+@router.post("/containers/{name}/recreate/preview")
+async def preview_recreate(
+    server: str, name: str, body: ContainerRecreate, _: AdminDep, container: ContainerDep
+) -> CommandPreview:
+    """The command the recreated container would be made with. Nothing is touched."""
+    return await container.containers.preview_recreate(server, name, body)
+
+
+@router.post("/containers/{name}/recreate")
+async def recreate_container(
+    server: str,
+    name: str,
+    body: ContainerRecreate,
+    request: Request,
+    admin: AdminDep,
+    container: ContainerDep,
+) -> ContainerOut:
+    """Replace the container by one with changed settings (refused while its model is busy)."""
+    return await container.containers.recreate(
+        server, name, body, actor=admin.username, ip=client_ip(request, container)
     )
 
 

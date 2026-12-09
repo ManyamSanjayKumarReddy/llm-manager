@@ -22,6 +22,9 @@ select.input { appearance: none; cursor: pointer; padding-right: 36px;
   background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
   background-position: calc(100% - 20px) 55%, calc(100% - 15px) 55%; background-size: 5px 5px; background-repeat: no-repeat; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.inline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.stack-tight { display: flex; flex-direction: column; gap: 6px; }
 .chip-check { position: relative; }
 .chip-check input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
 .chip-check span { display: inline-block; font-weight: 400; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--hair-strong);

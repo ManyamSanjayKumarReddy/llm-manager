@@ -480,6 +480,39 @@ describe("Models screen", () => {
     expect(JSON.parse(calls.find((c) => c.key === "PATCH /api/models/alpha")?.init.body as string)).toEqual({ priority: 7 });
   });
 
+  it("shows the command of the container a model is linked to", async () => {
+    withModels([row("alpha", { container: "vllm-a", server: "this-server" })], {
+      "GET /api/servers": () => ({ body: [{ ...servers[0], has_agent: true }] }),
+      "GET /api/servers/this-server/containers": (_, q) => ({
+        body: page([{ name: "vllm-a", command: "docker run -d \\\n  --name vllm-a", registered_as: "alpha" }], q),
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Manage alpha" }));
+    await user.click(await screen.findByRole("button", { name: /View command/ }));
+    const shown = await screen.findByRole("dialog", { name: "Container command" });
+    expect(within(shown).getByLabelText("Container command")).toHaveTextContent("--name vllm-a");
+  });
+
+  it("opens the settings editor of the linked container from the model", async () => {
+    withModels([row("alpha", { container: "vllm-a", server: "this-server" })], {
+      "GET /api/servers": () => ({ body: [{ ...servers[0], has_agent: true }] }),
+      "GET /api/servers/this-server/containers": (_, q) => ({ body: page([{ name: "vllm-a", registered_as: "alpha" }], q) }),
+      "GET /api/servers/this-server/containers/vllm-a/settings": () => ({ body: { name: "vllm-a", model: "org/m", image: "vllm/vllm-openai:v0.10.2", port: 8026, gpus: [0], cache_dir: "/c", has_api_key: false, has_hf_token: false, max_model_len: 8192, max_num_seqs: 16, memory_share: 0.9, allow_long_context: false, tool_calling: false, tool_parser: "openai", auto_restart: true, extra_args: "", memory_gb: null, cpus: null } }),
+      "POST /api/servers/this-server/containers/vllm-a/recreate/preview": () => ({ body: { command: "docker run -d" } }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Manage alpha" }));
+    await user.click(await screen.findByRole("button", { name: /Edit and recreate/ }));
+    const editor = await screen.findByRole("dialog", { name: "Edit container" });
+    expect(await within(editor).findByLabelText("Longest context (tokens)")).toHaveValue(8192);
+    await user.click(within(editor).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Edit container" })).not.toBeInTheDocument(); });
+    expect(screen.getByRole("heading", { name: "alpha" })).toBeInTheDocument(); // the model dialog stays open
+  });
+
   it("replaces or removes the stored key", async () => {
     const calls = withModels([row("alpha", { has_api_key: true })], { "PATCH /api/models/alpha": () => ({ body: row("alpha") }) });
     const user = userEvent.setup();

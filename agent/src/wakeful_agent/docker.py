@@ -45,6 +45,10 @@ class Docker(Protocol):
         """One managed container, or ``NotFoundError``."""
         ...
 
+    async def raw(self, name: str) -> dict[str, Any]:
+        """The ``docker inspect`` entry of one managed container, or ``NotFoundError``."""
+        ...
+
     async def image_present(self, image: str) -> bool:
         """Whether the image is already on this server."""
         ...
@@ -75,6 +79,10 @@ class Docker(Protocol):
 
     async def remove(self, name: str) -> None:
         """Delete a container (stopping it first)."""
+        ...
+
+    async def rename(self, name: str, new_name: str) -> None:
+        """Give a managed container another name."""
         ...
 
     async def logs(self, name: str, tail: int) -> tuple[str, bool]:
@@ -227,6 +235,13 @@ class CliDocker:
             raise NotFoundError(name)
         return parse_inspect(found[0])
 
+    async def raw(self, name: str) -> dict[str, Any]:
+        """One managed container's inspect entry, or ``NotFoundError``."""
+        found = await self._inspect(name)
+        if not found:
+            raise NotFoundError(name)
+        return found[0]
+
     async def image_present(self, image: str) -> bool:
         """Whether ``docker image inspect`` finds it."""
         code, _, _ = await self._exec("image", "inspect", image)
@@ -285,6 +300,11 @@ class CliDocker:
     async def remove(self, name: str) -> None:
         """Delete it, forcing a stop if it is running."""
         await self._on("rm", name, "-f")
+
+    async def rename(self, name: str, new_name: str) -> None:
+        """``docker rename`` (only for containers this agent created)."""
+        await self.get(name)
+        await self._ok("rename", name, new_name)
 
     async def logs(self, name: str, tail: int) -> tuple[str, bool]:
         """The last ``tail`` lines of stdout and stderr together."""

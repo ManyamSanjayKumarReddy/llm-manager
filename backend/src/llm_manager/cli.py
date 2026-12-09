@@ -15,6 +15,7 @@ from tortoise import Tortoise
 
 from llm_manager.core.errors import DomainError
 from llm_manager.core.settings import get_settings
+from llm_manager.core.vault import Vault
 from llm_manager.db.config import build_tortoise_config
 from llm_manager.db.models import Role, User
 from llm_manager.services.access_tokens import AccessTokenService
@@ -68,7 +69,9 @@ async def _list_users(_: argparse.Namespace) -> None:
 
 
 async def _create_api_key(args: argparse.Namespace) -> None:
-    key, token = await ApiKeyService(AuditService()).create(
+    secret = get_settings().key_encryption_secret
+    vault = Vault(secret.get_secret_value() if secret else None)
+    key, token = await ApiKeyService(AuditService(), vault).create(
         args.label,
         created_by=None,
         allowed_models=args.models or None,

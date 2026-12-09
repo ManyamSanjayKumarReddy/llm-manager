@@ -161,10 +161,19 @@ export interface ApiKey {
   allowed_models: string[] | null;
   rpm_limit: number | null;
   created_by: string | null;
+  /** An admin can see the full key again (the server keeps it encrypted). */
+  can_reveal: boolean;
 }
 
 export interface CreatedApiKey extends ApiKey {
   token: string;
+}
+
+/** What to change about a key: only what is sent changes; null lifts a restriction. */
+export interface ApiKeyChanges {
+  label?: string;
+  allowed_models?: string[] | null;
+  rpm_limit?: number | null;
 }
 
 export interface NewApiKey {
@@ -435,6 +444,45 @@ export interface Preflight {
   ok: boolean;
   suggested_port: number | null;
   findings: PreflightFinding[];
+}
+
+/** What a container was created with, read back by its server's agent (never its key or token). */
+export interface ContainerSettings {
+  name: string;
+  model: string;
+  image: string;
+  port: number;
+  gpus: number[];
+  cache_dir: string;
+  has_api_key: boolean;
+  has_hf_token: boolean;
+  max_model_len: number;
+  max_num_seqs: number;
+  memory_share: number;
+  allow_long_context: boolean;
+  tool_calling: boolean;
+  tool_parser: string;
+  auto_restart: boolean;
+  extra_args: string;
+  memory_gb: number | null;
+  cpus: number | null;
+}
+
+/** New settings for a container: only the fields present change, and null clears one. */
+export interface ContainerChanges {
+  image?: string;
+  api_key?: string | null;
+  hf_token?: string | null;
+  max_model_len?: number;
+  max_num_seqs?: number;
+  memory_share?: number;
+  allow_long_context?: boolean;
+  tool_calling?: boolean;
+  tool_parser?: string;
+  auto_restart?: boolean;
+  extra_args?: string;
+  memory_gb?: number | null;
+  cpus?: number | null;
 }
 
 export interface CommandPreview {
