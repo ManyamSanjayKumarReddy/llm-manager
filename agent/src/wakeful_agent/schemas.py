@@ -22,6 +22,7 @@ class ContainerOut(BaseModel):
     command: str | None = (
         None  # the docker run command it was made with (None: made before this was kept)
     )
+    waiting_for_turn: bool = False  # held back after the server started: models on a GPU take turns
 
 
 class SettingsOut(BaseModel):

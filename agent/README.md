@@ -163,6 +163,18 @@ Rules Wakeful adds on top:
 | `AGENT_NVIDIA_SMI_BIN` | nvidia-smi command (default `nvidia-smi`) |
 | `AGENT_COMMAND_TIMEOUT_S` | longest one docker command may take (default 60) |
 | `AGENT_PULL_TIMEOUT_S` | longest downloading a missing image may take (default 1800) |
+| `AGENT_BOOT_ORDER` | after the server starts, models sharing a GPU load one at a time (default on) |
+| `AGENT_BOOT_WINDOW_S` | how long after the server started this applies (default 900) |
+| `AGENT_BOOT_READY_S` | longest to wait for one model to finish loading (default 1800) |
+
+## After a server restart: models take turns
+
+Docker starts every container with `--restart unless-stopped` at once, so models that share a GPU would all
+try to load together and the later ones run out of memory. When the agent starts within `AGENT_BOOT_WINDOW_S`
+of the server booting, it finds containers whose GPUs overlap, lets the one that started first finish loading,
+puts it to sleep, and only then starts the next. Waiting containers show as "waiting for its turn" in the
+dashboard, and a manual Start or Restart on one of them is refused until its turn comes. Containers on their
+own GPU are not touched.
 
 ## Rotate the token
 

@@ -137,6 +137,12 @@ class ContainerService:
             )
         except DomainError:
             return None  # the agent cannot be reached: it cannot be asked
+        if info.get("waiting_for_turn"):
+            return Diagnosis(
+                starting=True,
+                detail="waiting for its turn: the server has just started, and models on one GPU "
+                "load one after the other",
+            )
         state = str(info.get("state", ""))
         text = ""
         try:

@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
 from wakeful_agent import __version__
+from wakeful_agent.boot import WAITING_MESSAGE, BootOrder
 from wakeful_agent.docker import Docker
 from wakeful_agent.errors import AgentError, NotFoundError
 from wakeful_agent.schemas import (
@@ -57,22 +58,30 @@ class Host(Protocol):
         ...
 
 
-def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
-    """The agent, wired to a Docker and a host reader."""
+def create_app(
+    settings: Settings, docker: Docker, host: Host, boot: BootOrder | None = None
+) -> FastAPI:
+    """The agent, wired to a Docker and a host reader.
+
+    ``boot`` sorts out the models that share a GPU after the machine starts (None: not at all).
+    """
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        tasks: list[asyncio.Task[None]] = []
         # With AGENT_CONNECT_URL the agent also dials out to Wakeful for as long as it runs.
-        if not settings.connect_url:
-            yield
-            return
-        task = asyncio.create_task(Tunnel(settings, app, docker).run(), name="tunnel")
+        if settings.connect_url:
+            tasks.append(asyncio.create_task(Tunnel(settings, app, docker).run(), name="tunnel"))
+        if boot is not None:
+            tasks.append(asyncio.create_task(boot.run(), name="boot-order"))
         try:
             yield
         finally:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
     app = FastAPI(
         title="Wakeful agent",
@@ -137,11 +146,15 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
 
     @app.get("/containers", dependencies=auth)
     async def list_containers() -> list[ContainerOut]:
-        return await docker.list()
+        return [_marked(c) for c in await docker.list()]
 
     @app.get("/containers/{name}", dependencies=auth)
     async def get_container(name: str) -> ContainerOut:
-        return await docker.get(name)
+        return _marked(await docker.get(name))
+
+    def _marked(container: ContainerOut) -> ContainerOut:
+        waiting = boot is not None and boot.is_waiting(container.name)
+        return container.model_copy(update={"waiting_for_turn": True}) if waiting else container
 
     async def _ensure_unused(name: str) -> None:
         try:
@@ -208,6 +221,7 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
         """
         spec, was_running = await _new_spec(name, changes)
         command = build_run(spec, settings)
+        _released(name)  # replaced by hand: the boot order must not start the old one
         if not await docker.image_present(spec.image):
             log.info("downloading image %s for %s", spec.image, name)
             await docker.pull(spec.image)  # not under the lock: it can take minutes
@@ -231,26 +245,38 @@ def create_app(settings: Settings, docker: Docker, host: Host) -> FastAPI:
             log.info("recreated container %s (%s)", name, spec.image)
         return await docker.get(name)
 
+    def _not_waiting(name: str) -> None:
+        if boot is not None and boot.is_waiting(name):
+            raise AgentError(WAITING_MESSAGE, 409)
+
+    def _released(name: str) -> None:
+        if boot is not None:
+            boot.release(name)
+
     @app.post("/containers/{name}/start", dependencies=auth)
     async def start_container(name: str) -> ContainerOut:
+        _not_waiting(name)
         async with changes_lock:
             await docker.start(name)
         return await docker.get(name)
 
     @app.post("/containers/{name}/stop", dependencies=auth)
     async def stop_container(name: str) -> ContainerOut:
+        _released(name)  # a person stopped it: it must not be started later
         async with changes_lock:
             await docker.stop(name)
         return await docker.get(name)
 
     @app.post("/containers/{name}/restart", dependencies=auth)
     async def restart_container(name: str) -> ContainerOut:
+        _not_waiting(name)
         async with changes_lock:
             await docker.restart(name)
         return await docker.get(name)
 
     @app.delete("/containers/{name}", dependencies=auth, status_code=status.HTTP_204_NO_CONTENT)
     async def remove_container(name: str) -> Response:
+        _released(name)
         async with changes_lock:
             await docker.remove(name)
         log.info("removed container %s", name)

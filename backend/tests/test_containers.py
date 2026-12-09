@@ -537,6 +537,22 @@ async def test_a_container_that_stopped_says_why_it_is_down(make_stack: StackFac
     assert status["container"] == "vllm-b"  # the dashboard needs it to open the container's logs
 
 
+async def test_a_container_held_back_after_a_reboot_says_it_is_waiting(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    agent = await with_agent(stack, client)
+    await client.patch("/api/models/b", json={"container": "vllm-b"})
+    agent.containers["vllm-b"]["waiting_for_turn"] = True  # the agent holds it back
+    assert (await client.post("/api/servers/this-server/containers/vllm-b/stop")).status_code == 200
+
+    status = (await client.get("/api/status")).json()["models"]["b"]
+    assert status["state"] == "starting"  # not an error: it will load when its turn comes
+    assert "waiting for its turn" in status["detail"]
+    assert "exit code" not in status["detail"]
+
+
 async def test_a_request_for_a_starting_model_says_it_is_loading(
     make_stack: StackFactory,
 ) -> None:

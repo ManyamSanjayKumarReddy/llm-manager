@@ -97,6 +97,9 @@ class ContainerOut(ResponseSchema):
     command: str | None = Field(
         None, description="the docker run command it was made with (None: made before it was kept)"
     )
+    waiting_for_turn: bool = Field(
+        False, description="held back after the server started, so models on a GPU load in turn"
+    )
 
 
 class ContainerSettings(ResponseSchema):

@@ -22,6 +22,11 @@ Last updated: 2026-12-09.
   kept until the new one has started and is put back if it cannot. Refused while the model is busy; the model stays
   registered, and a new container API key is stored for it. The name, model, port and GPUs cannot change here.
   Needs the agent updated on each server. (2026-12-09, same branch)
+- [x] **After a server restart, models that share a GPU load one at a time.** Found on ibm-l4-poc: Docker started all
+  three containers at once, the 7b loaded, the 14b was still loading and gpt-oss-20b ran out of memory and Wakeful
+  gave up after 2 restarts. The agent now sequences them (first started loads, goes to sleep, then the next); a
+  waiting model shows "waiting for its turn". Needs the agent updated on each server. (2026-12-09, not committed or
+  deployed yet)
 - [x] A nested popup no longer closes the popup under it (Logs, Command, Edit inside Containers). (2026-12-09)
 - [x] **An awake model that crashes is now noticed.** Wakeful checks each awake model every 5 s, and at once when a
   request to it fails (no connection, or 502/503/504 from a proxy in front of it). After three missed answers in a row it

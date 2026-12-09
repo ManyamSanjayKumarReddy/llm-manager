@@ -56,6 +56,18 @@ class Settings(BaseSettings):
         1800.0, gt=0, description="longest downloading a missing vLLM image may take"
     )
     max_gpus: int = Field(16, ge=1)
+    boot_order: bool = Field(
+        True,
+        description="after the machine boots, load models that share a GPU one at a time "
+        "(Docker would start them all at once and they would run out of GPU memory)",
+    )
+    boot_window_s: float = Field(
+        900.0, gt=0, description="only if the machine started less than this long ago"
+    )
+    boot_ready_s: float = Field(
+        1800.0, gt=0, description="longest to wait for one model to finish loading"
+    )
+    boot_poll_s: float = Field(5.0, gt=0, description="how often a loading model is asked")
 
     @model_validator(mode="after")
     def _check_access(self) -> Self:
