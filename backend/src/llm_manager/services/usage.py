@@ -13,6 +13,7 @@ from llm_manager.schemas.usage import (
     GpuModel,
     GpuUsage,
     UsageDay,
+    UsageHour,
     UsageKey,
     UsageKeyOut,
     UsageModel,
@@ -66,6 +67,42 @@ ORDER BY SUM(gpu_ms) DESC, model
 """
 
 
+# The same sums, hour by hour, from the request log (which is kept for the retention period).
+_LOG_SUMS = """
+    COUNT(*) AS requests,
+    COUNT(*) FILTER (WHERE r.status >= 400) AS errors,
+    COALESCE(SUM(r.prompt_tokens), 0) AS prompt_tokens,
+    COALESCE(SUM(r.completion_tokens), 0) AS completion_tokens,
+    COALESCE(SUM(r.cached_tokens), 0) AS cached_tokens,
+    COALESCE(SUM(r.prompt_tokens) FILTER (WHERE r.cached_tokens IS NOT NULL), 0)
+        AS cache_checked_tokens
+"""
+_LOG_WHERE = (
+    "r.ts >= $1 AND r.api_key_id IS NOT NULL AND ($2::uuid IS NULL OR r.api_key_id = $2::uuid)"
+)
+_HOURLY_SQL = f"""
+SELECT date_trunc('hour', r.ts AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS hour, {_LOG_SUMS}
+FROM request_log r
+WHERE {_LOG_WHERE}
+GROUP BY 1
+"""  # noqa: S608 - only constants are inserted
+_LOG_MODELS_SQL = f"""
+SELECT r.model, {_LOG_SUMS}
+FROM request_log r
+WHERE {_LOG_WHERE}
+GROUP BY r.model
+ORDER BY SUM(r.prompt_tokens + r.completion_tokens) DESC, r.model
+"""  # noqa: S608
+_LOG_KEYS_SQL = f"""
+SELECT k.id, k.label, k.prefix, k.revoked_at, k.last_used_at, {_LOG_SUMS}
+FROM api_keys k
+LEFT JOIN request_log r ON r.api_key_id = k.id AND r.ts >= $1
+WHERE ($2::uuid IS NULL OR k.id = $2::uuid)
+GROUP BY k.id
+ORDER BY SUM(r.prompt_tokens + r.completion_tokens) DESC NULLS LAST, k.label
+"""  # noqa: S608
+
+
 def seconds_of(row: dict[str, Any], *names: str) -> dict[str, float]:
     """``{"gpu_s": ...}`` from the row's ``gpu_ms`` (and so on); 0 for a missing row."""
     return {f"{name}_s": int(row.get(f"{name}_ms") or 0) / 1000 for name in names}
@@ -84,8 +121,50 @@ def _numbers(row: dict[str, Any]) -> dict[str, int]:
     }
 
 
+def _first_hour(hours: int) -> datetime:
+    """Start of the oldest of the last ``hours`` whole UTC hours (the current hour is the last)."""
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    return now - timedelta(hours=hours - 1)
+
+
 class UsageService:
-    """Adds up the daily totals the recorder keeps."""
+    """Adds up the daily totals the recorder keeps (and the request log, for the last hours)."""
+
+    async def _hourly(self, hours: int, key_id: UUID | None) -> list[UsageHour]:
+        start = _first_hour(hours)
+        rows = await Tortoise.get_connection("default").execute_query_dict(
+            _HOURLY_SQL, [start, key_id]
+        )
+        found = {r["hour"]: _numbers(r) for r in rows}
+        empty = dict.fromkeys(UsageTotals.model_fields, 0)
+        return [
+            UsageHour(hour=hour, **found.get(hour, empty))
+            for hour in (start + timedelta(hours=i) for i in range(hours))
+        ]
+
+    @staticmethod
+    async def _models_since(since: datetime, key_id: UUID | None) -> list[UsageModel]:
+        rows = await Tortoise.get_connection("default").execute_query_dict(
+            _LOG_MODELS_SQL, [since, key_id]
+        )
+        return [UsageModel(model=r["model"], **_numbers(r)) for r in rows]
+
+    @staticmethod
+    async def _keys_since(since: datetime, key_id: UUID | None) -> list[UsageKey]:
+        rows = await Tortoise.get_connection("default").execute_query_dict(
+            _LOG_KEYS_SQL, [since, key_id]
+        )
+        return [
+            UsageKey(
+                id=r["id"],
+                label=r["label"],
+                prefix=r["prefix"],
+                revoked=r["revoked_at"] is not None,
+                last_used_at=r["last_used_at"],
+                **_numbers(r),
+            )
+            for r in rows
+        ]
 
     @staticmethod
     def _start(days: int) -> date:
@@ -148,8 +227,26 @@ class UsageService:
             models=models,
         )
 
-    async def overview(self, days: int) -> UsageOut:
-        """Totals, a per-day series, usage per key and model, and GPU time over ``days`` days."""
+    async def overview(self, days: int, hours: int | None = None) -> UsageOut:
+        """Totals, a per-day series, usage per key and model, and GPU time over ``days`` days.
+
+        With ``hours`` it is the last N whole hours instead, hour by hour.
+        """
+        if hours is not None:
+            hourly = await self._hourly(hours, None)
+            since = _first_hour(hours)
+            return UsageOut(
+                days=-(-hours // 24),
+                hours=hours,
+                totals=UsageTotals(
+                    **{f: sum(getattr(h, f) for h in hourly) for f in UsageTotals.model_fields}
+                ),
+                daily=[],
+                hourly=hourly,
+                keys=await self._keys_since(since, None),
+                models=await self._models_since(since, None),
+                gpu=await self._gpu(-(-hours // 24)),
+            )
         daily = await self._daily(days, None)
         start = self._start(days)
         totals = UsageTotals(
@@ -164,10 +261,21 @@ class UsageService:
             gpu=await self._gpu(days),
         )
 
-    async def for_key(self, key_id: UUID, days: int) -> UsageKeyOut:
+    async def for_key(self, key_id: UUID, days: int, hours: int | None = None) -> UsageKeyOut:
         """One key's usage: a per-day series and a per-model breakdown."""
         if not await ApiKey.filter(id=key_id).exists():
             raise NotFoundError("key not found")
+        if hours is not None:
+            since = _first_hour(hours)
+            (hour_key,) = await self._keys_since(since, key_id)
+            return UsageKeyOut(
+                key=hour_key,
+                days=-(-hours // 24),
+                hours=hours,
+                daily=[],
+                hourly=await self._hourly(hours, key_id),
+                models=await self._models_since(since, key_id),
+            )
         start = self._start(days)
         (key,) = await self._keys(start, key_id)
         return UsageKeyOut(

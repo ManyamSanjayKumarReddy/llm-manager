@@ -49,3 +49,10 @@ export function dayLabel(day: string): string {
 export function clock(unixSeconds: number): string {
   return new Date(unixSeconds * 1000).toLocaleTimeString([], { hour12: false });
 }
+
+/** An ISO instant as the hour it starts, in the reader's time zone: "6 PM". */
+export const hourLabel = (iso: string): string => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric" });
+
+/** The same with the date: "Dec 9, 6 PM". */
+export const hourLong = (iso: string): string =>
+  new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric" });

@@ -33,6 +33,12 @@ class UsageDay(UsageTotals):
     day: date
 
 
+class UsageHour(UsageTotals):
+    """One UTC hour (hours without traffic are included, with zeros)."""
+
+    hour: datetime
+
+
 class UsageModel(UsageTotals):
     """Usage of one model."""
 
@@ -81,8 +87,14 @@ class UsageOut(ResponseSchema):
     """Everything on the Usage page."""
 
     days: int
+    hours: int | None = Field(
+        None,
+        description="set when the page asked for the last N hours: then `hourly` is filled "
+        "and `daily` is empty",
+    )
     totals: UsageTotals
     daily: list[UsageDay]
+    hourly: list[UsageHour] = Field(default_factory=list)
     keys: list[UsageKey]
     models: list[UsageModel]
     gpu: GpuUsage
@@ -93,5 +105,7 @@ class UsageKeyOut(ResponseSchema):
 
     key: UsageKey
     days: int
+    hours: int | None = None
     daily: list[UsageDay]
+    hourly: list[UsageHour] = Field(default_factory=list)
     models: list[UsageModel]

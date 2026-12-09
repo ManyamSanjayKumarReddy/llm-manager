@@ -262,3 +262,65 @@ async def test_only_admins_see_usage(make_stack: StackFactory) -> None:
     viewer = await stack.login("viewer1", "a-long-passphrase")
     assert (await viewer.get("/api/usage")).status_code == 403
     assert (await stack.anonymous().get("/api/usage")).status_code == 401
+
+
+async def test_the_last_hours_are_shown_hour_by_hour(make_stack: StackFactory) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    token = await stack.api_key("alpha")
+    other = await stack.api_key("beta")
+    for _ in range(2):
+        assert (await stack.chat(token, "b")).status_code == 200
+    assert (await stack.chat(other, "c")).status_code == 200
+    assert (await stack.chat(other, "c", fail=True)).status_code == 500
+
+    async def counted() -> bool:
+        return bool((await client.get("/api/usage?hours=24")).json()["totals"]["requests"] == 4)
+
+    await eventually(counted)
+    body = (await client.get("/api/usage?hours=24")).json()
+    assert body["hours"] == 24
+    assert body["days"] == 1
+    assert body["daily"] == []
+    assert len(body["hourly"]) == 24
+    assert body["hourly"][-1]["requests"] == 4  # this hour
+    assert sum(h["requests"] for h in body["hourly"][:-1]) == 0
+    assert body["totals"]["errors"] == 1
+    assert body["totals"]["prompt_tokens"] == 3 * USAGE["prompt_tokens"]  # the failure has none
+    assert body["totals"]["total_tokens"] == body["hourly"][-1]["total_tokens"]
+    assert {k["label"]: k["requests"] for k in body["keys"]} == {"alpha": 2, "beta": 2}
+    assert {m["model"]: m["requests"] for m in body["models"]} == {"b": 2, "c": 2}
+    # the day view is unchanged
+    daily = (await client.get("/api/usage?days=7")).json()
+    assert daily["hours"] is None
+    assert daily["hourly"] == []
+    assert len(daily["daily"]) == 7
+
+
+async def test_one_keys_last_hours(make_stack: StackFactory) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    token = await stack.api_key("alpha")
+    other = await stack.api_key("beta")
+    await stack.chat(token, "b")
+    await stack.chat(other, "c")
+
+    async def both() -> bool:
+        return bool((await client.get("/api/usage?hours=6")).json()["totals"]["requests"] == 2)
+
+    await eventually(both)
+    keys = (await client.get("/api/usage?hours=6")).json()["keys"]
+    alpha = next(k for k in keys if k["label"] == "alpha")
+    detail = (await client.get(f"/api/usage/keys/{alpha['id']}?hours=6")).json()
+    assert detail["key"]["requests"] == 1
+    assert detail["hours"] == 6
+    assert len(detail["hourly"]) == 6
+    assert [m["model"] for m in detail["models"]] == ["b"]
+
+
+async def test_the_hours_window_is_limited(make_stack: StackFactory) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    assert (await client.get("/api/usage?hours=0")).status_code == 422
+    assert (await client.get("/api/usage?hours=169")).status_code == 422
+    assert (await client.get("/api/usage?hours=168")).status_code == 200

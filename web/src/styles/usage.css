@@ -41,3 +41,21 @@ details.as-table .table-wrap { margin-top: 10px; max-height: 320px; overflow: au
 .mini-stats div { display: grid; gap: 2px; }
 .mini-stats b { font: 600 22px var(--font-sans); letter-spacing: -0.02em; }
 .mini-stats span { font: 12px var(--font-sans); color: var(--dim); }
+
+/* The top of the page: the big number and the chart side by side */
+:root { --series-cache: #1f9d8a; }
+.swatch.input, .seg.input { background: var(--series-prompt); }
+.swatch.cache, .seg.cache { background: var(--series-cache); }
+.swatch.output, .seg.output { background: var(--series-completion); }
+.usage-top { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 28px; align-items: start; }
+.usage-hero { display: grid; gap: 6px; align-content: start; }
+.usage-hero .big { font: 600 48px/1 var(--font-sans); letter-spacing: -0.03em; }
+.top-models { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.top-models li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: baseline; font-size: 14px; }
+.top-models .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-models b { font-family: var(--font-mono); font-weight: 600; }
+.usage-heading { font: 600 16px var(--font-sans); margin: 0 0 10px; }
+.type-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--hair); }
+.type-bar .seg { height: 100%; min-width: 0; }
+.legend b { color: var(--bone); font-family: var(--font-mono); font-weight: 600; }
+@media (max-width: 800px) { .usage-top { grid-template-columns: 1fr; } }

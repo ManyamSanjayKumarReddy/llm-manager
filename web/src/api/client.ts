@@ -183,9 +183,10 @@ export const api = {
   resetPassword: (userId: string, new_password: string) =>
     send("POST", `/api/users/${id(userId)}/password`, { new_password }),
 
-  usage: (days: number) => request<Usage>("GET", `/api/usage?days=${days}`),
-  keyUsage: (keyId: string, days: number) =>
-    request<KeyUsage>("GET", `/api/usage/keys/${id(keyId)}?days=${days}`),
+  usage: (days: number, hours?: number) =>
+    request<Usage>("GET", `/api/usage?days=${days}${hours ? `&hours=${hours}` : ""}`),
+  keyUsage: (keyId: string, days: number, hours?: number) =>
+    request<KeyUsage>("GET", `/api/usage/keys/${id(keyId)}?days=${days}${hours ? `&hours=${hours}` : ""}`),
 
   schedulerSettings: () => request<SchedulerSettings>("GET", "/api/settings/scheduler"),
   saveSchedulerSettings: (values: SchedulerValues) =>

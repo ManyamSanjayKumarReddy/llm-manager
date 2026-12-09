@@ -342,6 +342,11 @@ export interface UsageDay extends UsageTotals {
   day: string;
 }
 
+/** One UTC hour (hours without traffic are included, with zeros). */
+export interface UsageHour extends UsageTotals {
+  hour: string;
+}
+
 export interface UsageModel extends UsageTotals {
   model: string;
 }
@@ -357,8 +362,11 @@ export interface UsageKey extends UsageTotals {
 
 export interface Usage {
   days: number;
+  /** Set when the last N hours were asked for: then `hourly` is filled and `daily` is empty. */
+  hours?: number | null;
   totals: UsageTotals;
   daily: UsageDay[];
+  hourly?: UsageHour[];
   keys: UsageKey[];
   models: UsageModel[];
 }
@@ -366,7 +374,9 @@ export interface Usage {
 export interface KeyUsage {
   key: UsageKey;
   days: number;
+  hours?: number | null;
   daily: UsageDay[];
+  hourly?: UsageHour[];
   models: UsageModel[];
 }
 
