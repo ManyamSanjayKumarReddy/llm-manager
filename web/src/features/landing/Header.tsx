@@ -5,7 +5,7 @@ import { Link } from "../../router/Link";
 import { NAV } from "./content";
 
 /** The sticky top bar. On narrow screens the section links fold into a menu. */
-export function Header({ signedIn }: { signedIn: boolean }) {
+export function Header({ signedIn, base = "" }: { signedIn: boolean; /** "/" on pages other than the front page, so the section links lead back to it */ base?: string }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function Header({ signedIn }: { signedIn: boolean }) {
         <Logo to="/" />
         <nav aria-label="Page sections" id="lp-nav" className={`lp-nav ${open ? "open" : ""}`}>
           {NAV.map((item) => (
-            <a key={item.href} href={item.href} onClick={() => { setOpen(false); }}>{item.label}</a>
+            <a key={item.href} href={`${base}${item.href}`} onClick={() => { setOpen(false); }}>{item.label}</a>
           ))}
         </nav>
         <div className="lp-header-actions">
@@ -32,7 +32,7 @@ export function Header({ signedIn }: { signedIn: boolean }) {
           ) : (
             <>
               <Link className="lp-btn ghost" to="/signin">Sign in</Link>
-              <a className="lp-btn primary lp-hide-small" href="#pilot">Request a pilot</a>
+              <a className="lp-btn primary lp-hide-small" href={`${base}#pilot`}>Request a pilot</a>
             </>
           )}
           <button type="button" className="lp-menu" aria-expanded={open} aria-controls="lp-nav" onClick={() => { setOpen((v) => !v); }}>

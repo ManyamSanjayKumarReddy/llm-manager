@@ -7,6 +7,7 @@ import { AuthProvider } from "./features/auth/AuthProvider";
 import { useAuth, useUser } from "./features/auth/context";
 import { LoginPage } from "./features/auth/LoginPage";
 import { Landing } from "./features/landing/Landing";
+import { Limits } from "./features/landing/Limits";
 import { NotFound } from "./features/NotFound";
 import { ToastProvider } from "./features/toast/ToastProvider";
 import { useRobots } from "./hooks/useRobots";
@@ -31,7 +32,7 @@ function Root() {
   const signedIn = state.status === "authenticated";
   const role = state.status === "authenticated" ? state.user.role : undefined;
   const page = findPage(path);
-  useRobots(path === "/");
+  useRobots(path === "/" || path === "/limits");
 
   let redirect: string | undefined;
   if (state.status === "anonymous" && page) redirect = `/signin?next=${encodeURIComponent(path)}`;
@@ -44,6 +45,7 @@ function Root() {
 
   if (state.status === "loading" || redirect) return null;
   if (path === "/") return <Landing signedIn={signedIn} />;
+  if (path === "/limits") return <Limits signedIn={signedIn} />;
   if (path === "/signin") return <LoginPage />;
   if (signedIn && page) return <Shell page={page} />;
   return <NotFound signedIn={signedIn} />;

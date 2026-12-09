@@ -244,3 +244,37 @@ export const FAQ = [
     a: "Only if you start them with one. A container bound to 127.0.0.1 can go without. If you do give a model a key, Wakeful stores it in its database so it can call the container; it is never shown again, logged or put in the audit trail.",
   },
 ] as const;
+
+// The limits page. Say what is measured and how; say plainly what is not verified or not built.
+export const LIMIT_GROUPS = [
+  {
+    title: "What it works with",
+    items: [
+      { title: "vLLM and NVIDIA GPUs only", text: "Models run as vLLM containers on NVIDIA cards. Other engines and AMD GPUs are not supported." },
+      { title: "A patched vLLM 0.10 image", text: "Sleeping a model while requests were cancelled crashed stock vLLM 0.10.1, so Wakeful starts a patched 0.10.x image. NVIDIA driver 570 cannot run vLLM 0.17 or newer, so newer versions need a newer driver first." },
+      { title: "Models are placed by hand", text: "You choose the server and GPUs for each model. There is no automatic placement, no copies of one model on several GPUs and no autoscaling." },
+    ],
+  },
+  {
+    title: "Capacity",
+    items: [
+      { title: "CPU memory is the real limit", text: "A sleeping model keeps its weights in the server’s RAM. In our test it took about twice the model’s weights plus 3 GiB, and kept that even while awake. A server can only keep as many models asleep as its RAM holds." },
+      { title: "One awake model per GPU", text: "Models that share a GPU take turns. A request for a sleeping model waits until the awake one has finished its running requests, and is turned away if the wait passes the queue timeout (120 seconds by default)." },
+      { title: "A woken model starts with a cold cache", text: "Sleeping discards the model’s KV cache, so the first requests after a wake do not reuse earlier prompts. How much that costs depends on your traffic." },
+    ],
+  },
+  {
+    title: "What is measured, and what is not",
+    items: [
+      { title: "Timings come from small tests", text: "The 0.75 second wake is one model (gpt-oss-20b) on one RTX 4090. Larger models and slower machines take longer, and a swap adds the time to put the other model to sleep." },
+      { title: "Not verified yet", text: "Sleeping one model that is split across two GPUs (tensor parallel 2), the newest NVIDIA generation, and very large models. Try them in a pilot before you rely on them." },
+    ],
+  },
+  {
+    title: "Running Wakeful itself",
+    items: [
+      { title: "One router at a time", text: "A second router only waits to take over if the first stops. Two routers do not share the load." },
+      { title: "You operate it", text: "Wakeful is software you run, with PostgreSQL. Backups, upgrades and the servers it runs on are yours." },
+    ],
+  },
+] as const;

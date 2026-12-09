@@ -147,7 +147,7 @@ export function Requirements() {
         <div className="lp-box">
           <h3>Not available today</h3>
           <ul className="lp-missing">{NOT_BUILT.map((item) => <li key={item}>{item}</li>)}</ul>
-          <p className="lp-note">If one of these is essential for you, tell us. Design partners help decide the order.</p>
+          <p className="lp-note">If one of these is essential for you, tell us. Design partners help decide the order. <Link to="/limits">All the limits</Link></p>
         </div>
       </div>
     </Section>
@@ -193,7 +193,7 @@ export function Pilot() {
   );
 }
 
-export function Footer({ signedIn }: { signedIn: boolean }) {
+export function Footer({ signedIn, base = "" }: { signedIn: boolean; base?: string }) {
   return (
     <footer className="lp-footer">
       <div className="lp-wrap">
@@ -203,9 +203,9 @@ export function Footer({ signedIn }: { signedIn: boolean }) {
             <p>Self-hosted model serving for vLLM: one API, many models, the GPUs you already have.</p>
           </div>
           <nav aria-label="Footer" className="lp-footer-nav">
-            <div><h2>Product</h2>{NAV.slice(0, 4).map((n) => <a key={n.href} href={n.href}>{n.label}</a>)}</div>
-            <div><h2>Resources</h2><a href="#developers">API examples</a><a href="#mcp">MCP server</a><a href="#requirements">Requirements</a><a href="#faq">FAQ</a></div>
-            <div><h2>Contact</h2><a href="#pilot">Design partners</a><a href={PARTNER_MAIL}>Email</a><Link to={signedIn ? "/overview" : "/signin"}>{signedIn ? "Dashboard" : "Sign in"}</Link></div>
+            <div><h2>Product</h2>{NAV.slice(0, 4).map((n) => <a key={n.href} href={`${base}${n.href}`}>{n.label}</a>)}</div>
+            <div><h2>Resources</h2><a href={`${base}#developers`}>API examples</a><a href={`${base}#mcp`}>MCP server</a><a href={`${base}#requirements`}>Requirements</a><Link to="/limits">Limits</Link><a href={`${base}#faq`}>FAQ</a></div>
+            <div><h2>Contact</h2><a href={`${base}#pilot`}>Design partners</a><a href={PARTNER_MAIL}>Email</a><Link to={signedIn ? "/overview" : "/signin"}>{signedIn ? "Dashboard" : "Sign in"}</Link></div>
           </nav>
         </div>
         <p className="lp-legal">© {new Date().getFullYear()} {BRAND.name}. All rights reserved.</p>

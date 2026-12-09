@@ -256,3 +256,29 @@ describe("pinned page title", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });
+
+describe("limits page", () => {
+  it("is public, says what Wakeful does not do, and leads back to the front page", async () => {
+    visit("/limits");
+    mockApi({ "GET /api/auth/me": notLoggedIn });
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: /What Wakeful does not do/ });
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument(); // no sign-in needed
+    for (const heading of [/What it works with/, /Capacity/, /What is measured, and what is not/, /Running Wakeful itself/, /Missing features/]) {
+      expect(screen.getByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
+    }
+    expect(screen.getByText("vLLM and NVIDIA GPUs only")).toBeInTheDocument();
+    expect(screen.getByText("Single sign-on (SAML or OIDC)")).toBeInTheDocument(); // the list the landing page shares
+    const nav = screen.getByRole("navigation", { name: "Page sections" });
+    expect(within(nav).getByRole("link", { name: "Platform" })).toHaveAttribute("href", "/#platform");
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
+  });
+
+  it("is linked from the front page", async () => {
+    visit("/");
+    mockApi({ "GET /api/auth/me": notLoggedIn });
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: HERO });
+    expect(screen.getAllByRole("link", { name: /Limits|All the limits/ }).every((a) => a.getAttribute("href") === "/limits")).toBe(true);
+  });
+});
