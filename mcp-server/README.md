@@ -58,13 +58,13 @@ claude mcp add wakeful \
 
 | Tool | Answers |
 |---|---|
-| `get_status` | each model's state, who holds each GPU, recent events |
+| `get_status` | each model's state, who holds each GPU, recent events, prefix cache counters |
 | `list_models` | registered models and their settings |
 | `list_servers` | servers, whether their agent is connected, when they last passed Verify |
 | `check_server` | what would stop models running on a server, and how to fix it (records nothing) |
 | `get_server_load` | GPU memory, RAM, disk and load of a server right now |
-| `get_usage` | requests and tokens by day, API key label and model; GPU time per model |
-| `get_model_stats` | requests, errors, latency, queue wait, time to first token and tokens/sec per model |
+| `get_usage` | requests, tokens and prefix cache hits by day, API key label and model; GPU time per model |
+| `get_model_stats` | requests, errors, latency, queue wait, time to first token (after a wake and warm), tokens/sec and prefix cache hit rate per model |
 | `list_events` | wakes, sleeps, swaps and failures |
 | `list_requirements` | what a GPU server needs |
 

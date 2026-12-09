@@ -221,3 +221,31 @@ async def test_the_first_token_after_a_wake_is_set_against_the_warm_ones(
     assert (a["p50_prompt_after_wake"], a["p50_prompt_warm"]) == (4100, 4000)
     stats = (await client.get("/api/stats?hours=24")).json()
     assert stats["items"][0]["p50_model_ttft_after_wake_ms"] == 1000
+
+
+async def test_the_stats_say_how_much_of_each_models_prompts_was_cached(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    now = datetime.now(UTC)
+    for model, prompt, cached in (  # None: the container does not say
+        ("a", 1000, 0),
+        ("a", 1000, 750),
+        ("a", 500, None),
+        ("b", 800, None),
+    ):
+        await RequestLog.create(
+            ts=now,
+            model=model,
+            status=200,
+            duration_ms=100,
+            queue_wait_ms=0,
+            prompt_tokens=prompt,
+            completion_tokens=5,
+            cached_tokens=cached,
+        )
+    items = {m["model"]: m for m in (await client.get("/api/stats?hours=24")).json()["items"]}
+    assert (items["a"]["cached_tokens"], items["a"]["cache_checked_tokens"]) == (750, 2000)
+    assert items["a"]["cache_hit_rate"] == 0.375  # the request that did not say is left out
+    assert items["b"]["cache_hit_rate"] is None  # unknown, not 0 %

@@ -41,6 +41,9 @@ _PER_MODEL_SQL = f"""
 SELECT model,
        COUNT(*) AS requests,
        COUNT(*) FILTER (WHERE status >= 400) AS errors,
+       COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
+       COALESCE(SUM(prompt_tokens) FILTER (WHERE cached_tokens IS NOT NULL), 0)
+           AS cache_checked_tokens,
 {SPEED_COLUMNS}
 FROM request_log
 WHERE {_WINDOW}
@@ -65,6 +68,7 @@ class StatsService:
         models = [
             ModelStats(
                 model=r["model"],
+                **_cache(r),
                 requests=int(r["requests"]),
                 errors=int(r["errors"]),
                 p50_ms=_round(r["p50_ms"]),
@@ -121,4 +125,14 @@ def after_wake(row: dict[str, Any]) -> dict[str, Any]:
                 "p50_prompt_warm",
             )
         },
+    }
+
+
+def _cache(row: dict[str, Any]) -> dict[str, Any]:
+    """Cached prompt tokens and the share of the checked ones that were cached (None: unknown)."""
+    cached, checked = int(row["cached_tokens"]), int(row["cache_checked_tokens"])
+    return {
+        "cached_tokens": cached,
+        "cache_checked_tokens": checked,
+        "cache_hit_rate": round(cached / checked, 3) if checked else None,
     }

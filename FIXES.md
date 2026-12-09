@@ -27,6 +27,12 @@ Last updated: 2026-12-09.
   gave up after 2 restarts. The agent now sequences them (first started loads, goes to sleep, then the next); a
   waiting model shows "waiting for its turn". Needs the agent updated on each server. (2026-12-09, not committed or
   deployed yet)
+- [x] **Limits page**: a public `/limits` page ("What Wakeful does not do"), linked from the front page footer and
+  the Requirements section. Blackwell is listed as not verified until it is tested. (2026-12-09)
+- [x] **The MCP tools return the cache figures.** `get_model_stats` now has `cached_tokens`, `cache_checked_tokens` and
+  `cache_hit_rate` per model (the after-wake and warm first-token times were there already); `get_status` already
+  carried each model's live prefix-cache counters and `get_usage` the cached tokens per key and model. Tool
+  descriptions and the MCP README updated. (2026-12-09, not committed or deployed yet)
 - [x] A nested popup no longer closes the popup under it (Logs, Command, Edit inside Containers). (2026-12-09)
 - [x] **An awake model that crashes is now noticed.** Wakeful checks each awake model every 5 s, and at once when a
   request to it fails (no connection, or 502/503/504 from a proxy in front of it). After three missed answers in a row it
@@ -45,8 +51,6 @@ Last updated: 2026-12-09.
 
 ## Next up
 
-- [ ] **Limits page**: one public page listing what Wakeful does not do and the limits below
-  (see *Product limits to state publicly*).
 - [ ] **gpt-oss-20b on ops-local-2 fails often**: 235 of 485 requests got 400 or above in the 24 hours up to
   2026-12-08 morning, and 44 were turned away. Find out which status codes they are (client mistakes or real failures).
 
@@ -136,9 +140,14 @@ whole prompt. LMCache, a vLLM add-on, keeps KV data in CPU RAM (and optionally o
     Wakeful learns per model that its container reports the figure (first answer with one; forgotten
     when the model goes down) and then counts a missing figure as 0. The flag may also sit in a model's
     extra arguments (harmless twice), so it can be tried on today's agent.
-  - Still to do: run `~/Documents/wakeful-cache-check.py` against a POC model on the L4 box with the flag
-    added to its extra arguments; recreate existing containers to get per-request figures (their
-    owners' call); deploy, then read the numbers after a few days of traffic.
+  - Checked on the L4 POC (qwen2.5-7b-poc, patched 0.10.x image, 2026-12-09): all four checks pass. A new prompt
+    leaves `cached_tokens` out, a repeat reports 2832 of 2843 tokens cached (also when streamed), a short new prompt
+    leaves it out again.
+  - Flag added by hand on 2026-12-09 to qwen3-vl-8b (ops-local-1, vLLM 0.11.0), qwen2.5-7b and gpt-oss-20b
+    (ops-local-2, 0.10.1). Still to do: the two other L4 POC models (gpt-oss-20b-poc, qwen2.5-14b-poc, via Edit and
+    recreate); then read the numbers after a few days of traffic (around 2026-12-12).
+  - Secrets pasted in chat during this work (the HF token and the vLLM keys of the three production containers, and
+    the cache-check test key) must be rotated; update each model's key in Wakeful at the same time.
     If repeated prefixes are rare or the after-wake penalty is small, stop here.
 - [ ] **Step 1, lab test on the L4 POC box (never on the production GPUs).** Build our vLLM 0.10.2 image with LMCache
   in-process (`LMCacheConnectorV1`, CPU cache of a few GB). Check: GPU memory while asleep stays ~1.3 GB (an LMCache

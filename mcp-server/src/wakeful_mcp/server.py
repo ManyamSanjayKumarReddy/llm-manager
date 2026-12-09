@@ -60,7 +60,7 @@ def build_server(api: Reader) -> MCPServer:
 
     @server.tool(annotations=_READ_ONLY)
     async def get_status() -> dict[str, Any]:
-        """What is happening now: each model's state, who holds each GPU, and recent events."""
+        """Now: each model's state, who holds each GPU, recent events and prefix cache counters."""
         result: dict[str, Any] = await read("status")
         return result
 
@@ -92,13 +92,13 @@ def build_server(api: Reader) -> MCPServer:
 
     @server.tool(annotations=_READ_ONLY)
     async def get_usage(days: Days = 7) -> dict[str, Any]:
-        """Requests and tokens by day, by API key label and by model, and GPU time per model."""
+        """Requests, tokens and cache hits by day, key label and model; GPU time per model."""
         result: dict[str, Any] = await read("usage", {"days": days})
         return result
 
     @server.tool(annotations=_READ_ONLY)
     async def get_model_stats(hours: Hours = 24) -> dict[str, Any]:
-        """Requests, errors, latency, queue wait, time to first token and tokens/sec per model."""
+        """Per model: requests, errors, latency, first token (after wake, warm), cache hit rate."""
         result: dict[str, Any] = await read("stats", {"hours": hours, "page_size": _PAGE})
         return result
 

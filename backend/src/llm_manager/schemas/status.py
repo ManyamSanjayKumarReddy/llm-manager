@@ -120,6 +120,15 @@ class ModelStats(ResponseSchema):
         None, description="median prompt size of the timed requests after a wake (to compare)"
     )
     p50_prompt_warm: float | None = Field(None, description="... of the warm ones")
+    cached_tokens: int = Field(0, description="prompt tokens vLLM found in its prefix cache")
+    cache_checked_tokens: int = Field(
+        0,
+        description="prompt tokens of the requests that said how many were cached (models "
+        "started without --enable-prompt-tokens-details are not counted)",
+    )
+    cache_hit_rate: float | None = Field(
+        None, description="cached_tokens / cache_checked_tokens, 0 to 1 (None: nothing checked)"
+    )
 
 
 class AuditOut(ResponseSchema):
