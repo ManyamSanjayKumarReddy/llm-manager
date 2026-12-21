@@ -33,6 +33,17 @@ class BackendError(Exception):
     """A vLLM container could not be reached or gave an unusable answer."""
 
 
+class BackendSilentError(BackendError):
+    """The server took the call and did not answer in time. It may only be busy."""
+
+
+class BackendBusyError(BackendError):
+    """Wakeful's own connections were all in use, so the call never reached the container.
+
+    Says nothing about the container: it must not be taken for one that stopped.
+    """
+
+
 class VllmBackend:
     """Calls ``/sleep``, ``/wake_up`` and ``/is_sleeping`` (needs VLLM_SERVER_DEV_MODE=1)."""
 
@@ -79,6 +90,12 @@ class VllmBackend:
                 extensions=for_server(spec.server),
             )
             response.raise_for_status()
+        except httpx.PoolTimeout as exc:
+            raise BackendBusyError(
+                "all of Wakeful's connections were in use (PoolTimeout)"
+            ) from exc
+        except httpx.ReadTimeout as exc:
+            raise BackendSilentError(str(exc) or type(exc).__name__) from exc
         except httpx.HTTPError as exc:
             raise BackendError(str(exc) or type(exc).__name__) from exc
         return response

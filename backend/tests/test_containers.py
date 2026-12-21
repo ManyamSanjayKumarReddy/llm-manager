@@ -302,6 +302,20 @@ async def test_removing_an_awake_idle_models_container_works(make_stack: StackFa
     assert "c" not in stack.container.manager.models
 
 
+async def test_removing_a_stopped_models_container_works(make_stack: StackFactory) -> None:
+    stack = await make_stack()
+    client = await admin(stack)
+    agent = await with_agent(stack, client)
+    stopped = await client.post("/api/servers/this-server/containers/vllm-b/stop")
+    assert stopped.status_code == 200
+    await settle(stack, "b", "down")
+    removed = await client.delete("/api/servers/this-server/containers/vllm-b?remove_model=true")
+    assert removed.status_code == 204, removed.text
+    assert "vllm-b" not in agent.containers
+    assert "b" not in stack.container.manager.models
+    assert not await ManagedModel.filter(name="b").exists()
+
+
 async def test_a_busy_models_container_is_not_removed(make_stack: StackFactory) -> None:
     stack = await make_stack()
     client = await admin(stack)

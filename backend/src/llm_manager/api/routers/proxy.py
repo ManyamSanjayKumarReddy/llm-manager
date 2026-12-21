@@ -13,13 +13,15 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+import anyio
 import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from llm_manager.api.container import Container
 from llm_manager.api.deps import ContainerDep, PrincipalDep
@@ -39,6 +41,7 @@ _GATEWAY_FAILURES = frozenset({502, 503, 504})  # the container may be gone: che
 _HTTP_ERROR = 400
 _RETRY_AFTER_STOPPED_S = 15
 _STOPPED_MESSAGE = "stopped so a higher-priority model could use the GPU; retry shortly"
+_HUNG_MESSAGE = "the model stopped responding while working on this request; send it again later"
 _STOPPED_MID_MESSAGE = (
     "stopped so a higher-priority model could use the GPU after the answer had started, "
     "so it cannot be continued; send the request again"
@@ -64,6 +67,10 @@ class _StoppedError(Exception):
     """The model was asked to give up its running requests for a more important one."""
 
 
+class _HungError(Exception):
+    """The model was found hung: nothing more will come from it."""
+
+
 class _GatewayError(Exception):
     """The model's server could not be reached (already logged)."""
 
@@ -73,26 +80,43 @@ class _GatewayError(Exception):
 
 
 class _Interruptible:
-    """Awaits upstream work, but gives up as soon as the model is asked to stop."""
+    """Awaits upstream work, but gives up when the model is asked to stop or is found hung."""
 
-    def __init__(self, event: asyncio.Event) -> None:
-        self._stop = asyncio.ensure_future(event.wait())
+    def __init__(self, stop: asyncio.Event, hung: asyncio.Event) -> None:
+        self._stop = asyncio.ensure_future(stop.wait())
+        self._hung = asyncio.ensure_future(hung.wait())
 
     async def run[T](self, awaitable: Awaitable[T]) -> T:
-        """Return the work's result, or raise ``_StoppedError`` (and cancel the work) on a stop."""
+        """Return the work's result. On a stop or a hang, cancel it and raise instead."""
         work = asyncio.ensure_future(awaitable)
         try:
-            await asyncio.wait({work, self._stop}, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait({work, self._stop, self._hung}, return_when=asyncio.FIRST_COMPLETED)
             if not work.done():
-                raise _StoppedError
+                raise _HungError if self._hung.done() else _StoppedError
             return work.result()
         finally:
             if not work.done():
                 work.cancel()  # closes the upstream connection, so vLLM drops the request
+                work.add_done_callback(_close_late_answer)
 
     def close(self) -> None:
         """Stop watching; call once the request is over."""
         self._stop.cancel()
+        self._hung.cancel()
+
+
+_closing: set[asyncio.Future[None]] = set()  # late answers being closed (kept from the GC)
+
+
+def _close_late_answer(work: asyncio.Future[Any]) -> None:
+    """The work was cancelled but finished anyway: close the answer it opened (its connection)."""
+    if work.cancelled() or work.exception() is not None:
+        return
+    answer = work.result()
+    if isinstance(answer, httpx.Response):
+        closing = asyncio.ensure_future(answer.aclose())
+        _closing.add(closing)
+        closing.add_done_callback(_closing.discard)
 
 
 @dataclass
@@ -133,6 +157,8 @@ class _Call:
         self.held = asyncio.Event()  # set when the request was first stopped and waits to run again
         self._released = True  # no slot yet
         self._recorded = False
+        # Set once the answer's body began: from then on the body closes the upstream itself.
+        self.answering = False
 
     def release(self, *, aborted: bool = False) -> None:
         """Give the model slot back (once)."""
@@ -192,7 +218,7 @@ class _Call:
         await self.manager.acquire(model.name, timeout_s)  # waits for the model to be awake
         self._released = False
         self.queue_wait_ms = int((time.monotonic() - self.started) * 1000)
-        stop = _Interruptible(model.preempt_event)
+        stop = _Interruptible(model.preempt_event, model.hung_event)
         upstream: httpx.Response | None = None
         try:
             headers = {"Content-Type": "application/json"}
@@ -222,6 +248,11 @@ class _Call:
             await self._close(stop, upstream)
             self.release(aborted=True)
             raise
+        except _HungError as exc:
+            await self._close(stop, upstream)
+            self.finish(None, aborted=True)
+            self.manager.record_result(model, None)
+            raise _GatewayError(_HUNG_MESSAGE) from exc
         except httpx.HTTPError as exc:
             await self._close(stop, upstream)
             self.finish(None, aborted=True)
@@ -325,7 +356,7 @@ class _Call:
             size += len(chunk)
         return False
 
-    async def relay(self, opened: _Opened) -> AsyncIterator[bytes]:
+    async def relay(self, opened: _Opened) -> AsyncGenerator[bytes, None]:
         """Pass the answer on to the client; the slot is held until the last byte is sent.
 
         A stream that is stopped after its first bytes cannot be taken back. When the company allows
@@ -336,6 +367,7 @@ class _Call:
         A stream that cannot be carried on may be held back instead (``buffered``): nothing of it
         goes to the client until it is complete, so a stop just runs the whole request again.
         """
+        self.answering = True
         upstream, chunks, stop = opened.upstream, opened.chunks, opened.stop
         events = SseUsage(strip=self.stream_usage is False) if opened.is_event_stream else None
         carry = self.continuation if opened.is_event_stream else None
@@ -368,6 +400,10 @@ class _Call:
                     try:
                         drained = job.result()
                         pending, buffering = b"".join(box), False  # now sent like any answer
+                    except _HungError:
+                        final, broke = _BAD_GATEWAY, True
+                        yield _error_event(_HUNG_MESSAGE, "bad_gateway")
+                        break
                     except _StoppedError:
                         collected = b"".join(box)
                         if collected.rstrip().endswith(b"data: [DONE]"):  # only the end was missing
@@ -389,6 +425,12 @@ class _Call:
                     try:
                         chunk = await stop.run(anext(chunks))
                     except StopAsyncIteration:
+                        break
+                    except _HungError:
+                        final, broke = _BAD_GATEWAY, True
+                        if not opened.is_event_stream:
+                            raise  # half a JSON answer must not look like a whole one
+                        yield _error_event(_HUNG_MESSAGE, "bad_gateway")
                         break
                     except _StoppedError:  # bytes went out already
                         if carry is not None and carry.finished:  # only the last event is missing
@@ -506,8 +548,9 @@ def _drop(task: asyncio.Future[_Opened], call: _Call) -> None:
         task.add_done_callback(free)
 
 
-async def _held_stream(call: _Call, task: asyncio.Future[_Opened]) -> AsyncIterator[bytes]:
+async def _held_stream(call: _Call, task: asyncio.Future[_Opened]) -> AsyncGenerator[bytes, None]:
     """A stream stopped before its first byte: say "still here" until it runs, then pass it on."""
+    call.answering = True
     consumed = False
     try:
         while not task.done():
@@ -537,6 +580,36 @@ async def _held_stream(call: _Call, task: asyncio.Future[_Opened]) -> AsyncItera
     finally:
         if not consumed:
             _drop(task, call)
+
+
+class _Answer(StreamingResponse):
+    """A streamed answer that frees the model's connection and slot however the client goes away.
+
+    When the client left before the answer began (a long request that outlived the caller's
+    timeout), Starlette never starts the body, so its ``finally`` never runs, not even when it is
+    garbage collected. Each such answer kept one connection to the models for good: on 2026-12-21
+    all 100 were taken, every health check timed out and every model was marked down.
+    """
+
+    def __init__(
+        self,
+        body: AsyncGenerator[bytes, None],
+        call: _Call,
+        abandon: Callable[[], Awaitable[None]],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(body, **kwargs)
+        self._body, self._call, self._abandon = body, call, abandon
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                if self._call.answering:
+                    await self._body.aclose()  # its own cleanup runs now, not whenever GC gets it
+                else:
+                    await self._abandon()  # never started: close what it would have closed
 
 
 async def _settle(
@@ -626,15 +699,21 @@ async def proxy(
         _drop(task, call)
         raise
     if not settled:  # stopped before its first byte: answer now, and keep the connection alive
-        return StreamingResponse(_held_stream(call, task), media_type="text/event-stream")
+
+        async def drop_held() -> None:
+            _drop(task, call)
+
+        return _Answer(_held_stream(call, task), call, drop_held, media_type="text/event-stream")
     try:
         opened = task.result()
     except (UnavailableError, _StoppedError) as error:
         raise call.refuse(error) from None
     except _GatewayError as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, error.message) from error
-    return StreamingResponse(
+    return _Answer(
         call.relay(opened),
+        call,
+        lambda: _discard(call, opened),
         status_code=opened.upstream.status_code,
         media_type=opened.upstream.headers.get("content-type"),
     )

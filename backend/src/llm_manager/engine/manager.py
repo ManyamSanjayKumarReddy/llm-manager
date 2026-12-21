@@ -40,7 +40,12 @@ from llm_manager.core.errors import (
     UnknownModelError,
 )
 from llm_manager.core.models_config import EngineConfig, ModelSpec
-from llm_manager.engine.backend import BackendError, VllmBackend
+from llm_manager.engine.backend import (
+    BackendBusyError,
+    BackendError,
+    BackendSilentError,
+    VllmBackend,
+)
 from llm_manager.engine.states import HOLDS_GPU, Diagnosis, GpuTime, ModelRuntime, State
 from llm_manager.schemas.status import (
     EventOut,
@@ -65,6 +70,7 @@ _AWAKE_CHECK_S = 5.0  # ... an awake one this often (a failed request asks at on
 _CACHE_READ_S = 60.0  # vLLM's prefix cache counters of an awake model are read this often
 _DOWN_RETRIES = 2  # a failed check is repeated this many times before the model counts as down
 _DOWN_RETRY_GAP_S = 1.0  # ... this far apart (a loaded server can miss one answer)
+_STALL_LIMIT_S = 600.0  # silent, with requests, and nothing got done for this long: hung
 _REPROBE_GAP_S = 1.0  # a request for a DOWN model asks whether it is back, at most this often
 _MIN_REPORTED_WAIT_S = 0.05  # shorter waits are not counted as "had to wait"
 _EXPLAIN_LIMIT_S = 8.0  # asking the server's agent why a container is silent may take this long
@@ -221,15 +227,22 @@ class Manager:
         try:
             asleep = await self._backend.is_sleeping(model.spec)
         except BackendError as exc:
+            model.silent = isinstance(exc, BackendSilentError)
+            model.unchecked = isinstance(exc, BackendBusyError)
+            if not model.silent and not model.unchecked:
+                model.progress_at = None  # refused or broken, which being busy does not explain
             log.warning("model %s unreachable: %s", model.name, exc)
-            if explain:
+            if explain and not model.unchecked:
                 await self._explain(model)
             return State.DOWN
         if model.state is State.DOWN:
             model.loading_until = float("-inf")  # it answers: loaded
+        model.unchecked = False
         model.starting = False
         model.detail = None
         model.reached = True
+        model.progress_at = None
+        model.hung_event.clear()
         return State.ASLEEP if asleep else State.AWAKE
 
     async def _explain(self, model: ModelRuntime) -> None:
@@ -582,6 +595,8 @@ class Manager:
         model.last_used = time.monotonic()
         if aborted:
             model.aborted_at = model.last_used
+        else:
+            model.finished_at = model.last_used
         self._spawn(self._notify())
 
     def hold_begin(self, model: ModelRuntime) -> None:
@@ -1017,8 +1032,10 @@ class Manager:
 
         Called with ``model.reprobing`` set. A model that does not answer three checks in a row is
         marked down: requests get a clean 503 at once, its GPU time stops, an alert and automatic
-        restarts follow as for any other down model.
+        restarts follow as for any other down model. Unless it is only busy (see ``_is_busy``).
+        One that hangs with requests on it also has those requests ended.
         """
+        asked = time.monotonic()
         try:
             found = await self._probe(model, explain=False)
             for _ in range(_DOWN_RETRIES):  # one missed answer is not a crash
@@ -1026,7 +1043,15 @@ class Manager:
                     break
                 await asyncio.sleep(_DOWN_RETRY_GAP_S)
                 found = await self._probe(model, explain=False)
+            if found is State.DOWN and model.unchecked:
+                log.warning(
+                    "could not check %s: all of Wakeful's connections are in use", model.name
+                )
+                return  # nothing was asked of the container: no reason to think it is down
             if found is State.DOWN:
+                if await self._is_busy(model, asked):
+                    log.info("model %s is slow to answer while serving: left awake", model.name)
+                    return
                 await self._explain(model)
             async with self._cond:
                 if model.state is not State.AWAKE or found is State.AWAKE:
@@ -1035,6 +1060,13 @@ class Manager:
                     return  # cannot be: leave it to the requests running on it
                 model.state = found
                 self._cond.notify_all()
+                hung = found is State.DOWN and model.progress_at is not None and model.inflight > 0
+                if hung:
+                    model.detail = model.detail or (
+                        f"hung: it processed nothing for {_STALL_LIMIT_S / 60:.0f} minutes with "
+                        "requests running"
+                    )
+                    model.hung_event.set()
         finally:
             model.reprobing = False
         if found is State.DOWN:
@@ -1042,6 +1074,26 @@ class Manager:
             log.warning("awake model %s no longer answers: marked down", model.name)
         else:
             log.info("model %s was put to sleep outside Wakeful: marked asleep", model.name)
+
+    async def _is_busy(self, model: ModelRuntime, asked: float) -> bool:
+        """Is a model that did not answer merely too busy to?
+
+        vLLM can leave /is_sleeping unanswered for half a minute while it works on a very large
+        input. That is a timeout (a stopped container refuses the connection instead) on a model
+        that has requests running, or finished one while we were asking. A request may rightly run
+        for any length of time, so how long it has run says nothing: what counts is progress. The
+        model is busy while its token total moves or requests finish, and hung once neither
+        happened for ``_STALL_LIMIT_S``.
+        """
+        if not model.silent or not (model.inflight or model.last_used >= asked):
+            return False
+        tokens = await self._backend.activity(model.spec)
+        now = time.monotonic()
+        if model.progress_at is None or (tokens is not None and tokens != model.tokens_seen):
+            model.progress_at, model.tokens_seen = now, tokens  # first look, or it moved
+        else:
+            model.progress_at = max(model.progress_at, model.finished_at)
+        return now - model.progress_at < _STALL_LIMIT_S
 
     async def _recheck_asleep(self, model: ModelRuntime) -> None:
         """A model we think is asleep may have been stopped, or restarted (fresh, so awake)."""
@@ -1053,6 +1105,9 @@ class Manager:
             found = await self._probe(model)
         if found is State.ASLEEP:
             return
+        if found is State.DOWN and model.unchecked:
+            log.warning("could not check %s: all of Wakeful's connections are in use", model.name)
+            return  # nothing was asked of the container: no reason to think it is down
         async with self._cond:
             if model.state is not State.ASLEEP:
                 return  # a request started waking it while we asked: its state is newer

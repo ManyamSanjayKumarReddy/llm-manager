@@ -525,7 +525,8 @@ class ContainerService:
                     "container also removes that model, so confirm to continue"
                 )
             self._manager.require_quiet(model.name, "remove its container")
-            await self._manager.sleep_now(model.name)  # an awake model cannot be unregistered
+            if self._manager.models[model.name].state is not State.DOWN:  # nothing to sleep
+                await self._manager.sleep_now(model.name)  # an awake model cannot be unregistered
             # The model goes first: nothing can be routed to a container that is being deleted.
             await self._models.remove(model.name, actor=actor, ip=ip)
         await agent.call("DELETE", f"/containers/{container}", change=True)

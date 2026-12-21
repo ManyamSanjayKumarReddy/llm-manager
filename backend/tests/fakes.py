@@ -267,6 +267,8 @@ class Dispatch(httpx.AsyncBaseTransport):
         self._raw = raw_by_port or {}
         self._hosts: dict[str, httpx.ASGITransport] = {}
         self.down: set[int] = set()
+        self.silent: set[int] = set()  # these take /is_sleeping and never answer: it times out
+        self.pool_full: set[int] = set()  # calls to these never leave: no free connection
         self.seen: list[int] = []  # ports that were called directly (not through a tunnel)
 
     def add_host(self, host: str, app: FastAPI) -> None:
@@ -281,6 +283,10 @@ class Dispatch(httpx.AsyncBaseTransport):
             self.seen.append(port)
         if port is None or port in self.down or port not in self._transports:
             raise httpx.ConnectError("connection refused", request=request)
+        if port in self.pool_full:
+            raise httpx.PoolTimeout("no free connection", request=request)
+        if port in self.silent and request.url.path == "/is_sleeping":
+            raise httpx.ReadTimeout("timed out", request=request)
         if port in self._raw and (answer := await self._raw[port](request)) is not None:
             return answer
         return await self._transports[port].handle_async_request(request)

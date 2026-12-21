@@ -53,6 +53,23 @@ _CONNECT_TIMEOUT_S = 5.0
 _WRITE_TIMEOUT_S = 30.0
 _LEADER_CHECK_S = 5.0  # the leader checks it still has the lock; the others try to take it
 _GPU_TIME_EVERY_S = 30.0  # how often the GPU time of the models is written down
+# Connections to the models. Requests may run for any length of time, so enough of them stuck
+# (a hung model, callers that left) used up the 100 httpx allows, and then the health checks, which
+# shared the pool, timed out waiting for a connection: every model was marked down (2026-12-21).
+# Health checks and sleep/wake calls therefore have a pool of their own, which requests cannot fill.
+_REQUEST_LIMITS = httpx.Limits(max_connections=400, max_keepalive_connections=50)
+_CONTROL_LIMITS = httpx.Limits(max_connections=50, max_keepalive_connections=20)
+
+
+def _model_client(tunnels: Hub, limits: httpx.Limits) -> httpx.AsyncClient:
+    """A client for the models' containers; tunnelled servers are reached by their connection."""
+    return httpx.AsyncClient(
+        transport=TunnelRouter(tunnels, httpx.AsyncHTTPTransport(limits=limits)),
+        timeout=httpx.Timeout(
+            connect=_CONNECT_TIMEOUT_S, read=None, write=_WRITE_TIMEOUT_S, pool=None
+        ),
+    )
+
 
 log = logging.getLogger(__name__)
 
@@ -105,19 +122,17 @@ def create_app(
             tunnels.set_tunneled(
                 {row.name for row in await Server.filter(tunnel_token_hash__not_isnull=True)}
             )
-            http = http_client
+            http = control = http_client  # tests inject one client for everything
             if http is None:
-                http = httpx.AsyncClient(
-                    transport=TunnelRouter(tunnels, httpx.AsyncHTTPTransport()),
-                    timeout=httpx.Timeout(
-                        connect=_CONNECT_TIMEOUT_S, read=None, write=_WRITE_TIMEOUT_S, pool=None
-                    ),
-                )
+                http = _model_client(tunnels, _REQUEST_LIMITS)
+                control = _model_client(tunnels, _CONTROL_LIMITS)
                 stack.push_async_callback(http.aclose)
+                stack.push_async_callback(control.aclose)
+            control = control or http
             # Admins change the timings in the dashboard; they win over the environment.
             timings = engine_config or await stored_engine_config(settings)
             backend = VllmBackend(
-                http,
+                control,
                 sleep_level=timings.sleep_level,
                 sleep_timeout_s=timings.sleep_timeout_s,
                 wake_timeout_s=timings.wake_timeout_s,

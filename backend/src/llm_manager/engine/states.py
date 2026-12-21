@@ -61,6 +61,17 @@ class ModelRuntime:
     # Set while a higher-priority model has asked for this model's running requests to stop.
     preempt_event: asyncio.Event = field(default_factory=asyncio.Event)
     reprobing: bool = False  # someone is already asking the container whether it is (still) there
+    silent: bool = False  # the last failed check was taken and not answered in time
+    # The last failed check never left Wakeful (all its connections were in use): it says nothing
+    # about the container, so it must not mark the model down (2026-12-21).
+    unchecked: bool = False
+    # While it leaves checks unanswered with requests on it: when it last got something done
+    # (None: it answers), the engine's token total read then, and when a request last finished.
+    progress_at: float | None = None
+    tokens_seen: float | None = None
+    finished_at: float = float("-inf")
+    # Set when it is marked down as hung: the requests waiting on it end with an error.
+    hung_event: asyncio.Event = field(default_factory=asyncio.Event)
     # Why the container does not answer, when its server's agent could tell: it is still loading
     # (``starting``, shown to people as "starting") or it is not working (the reason).
     starting: bool = False

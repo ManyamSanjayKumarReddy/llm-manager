@@ -5,6 +5,8 @@ import random
 import time
 from collections.abc import Awaitable, Callable
 
+import httpx
+
 from llm_manager.engine.states import State
 from tests.conftest import PORTS, Stack, StackFactory, eventually, model_state, until_busy
 
@@ -336,3 +338,160 @@ async def test_a_model_wrongly_marked_down_while_serving_is_not_put_to_sleep(
     assert not stack.fakes["a"].sleeping
     manager.release(model)
     assert stack.ledger.violations == []
+
+
+async def _check_now(stack: Stack, name: str) -> None:
+    """One health check of an awake model, as the sweep runs it."""
+    manager = stack.container.manager
+    model = manager.models[name]
+    model.reprobing = True
+    await manager._recheck_awake(model)
+
+
+async def _silent_while_serving(
+    stack: Stack, *, counters: str = "live"
+) -> tuple[asyncio.Task[httpx.Response], asyncio.Event]:
+    """A request running on "a", which then leaves health checks unanswered."""
+    token = await stack.api_key()
+    gate = asyncio.Event()
+    fake = stack.fakes["a"]
+    fake.gate, fake.counters = (gate, 0), counters
+    slow = asyncio.create_task(stack.chat(token, "a"))
+    await until_busy(stack, "a")
+    stack.dispatch.silent.add(PORTS["a"])
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "awake"
+    return slow, gate
+
+
+def _long_ago(stack: Stack, name: str) -> None:
+    """Make the last progress older than any patience."""
+    model = stack.container.manager.models[name]
+    assert model.progress_at is not None
+    model.progress_at -= 3600
+
+
+async def test_a_silent_model_that_still_processes_tokens_is_busy_however_long(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(reaper_interval_s=60)
+    slow, gate = await _silent_while_serving(stack)
+    _long_ago(stack, "a")
+    await _check_now(stack, "a")  # the token total has moved since the last look
+    assert model_state(stack, "a") == "awake"
+    gate.set()
+    assert (await slow).status_code == 200
+    assert stack.ledger.violations == []
+
+
+async def test_a_silent_model_that_processes_nothing_is_hung_and_its_requests_end(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(reaper_interval_s=60)
+    slow, _gate = await _silent_while_serving(stack, counters="frozen")
+    _long_ago(stack, "a")
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "down"
+    assert "a" in _kinds(stack, "went_down")
+    answer = await asyncio.wait_for(slow, 5)  # nobody opened the gate: Wakeful ended it
+    assert answer.status_code == 502
+    assert "stopped responding" in answer.text
+    assert stack.container.manager.models["a"].inflight == 0
+
+
+async def test_a_hung_stream_ends_with_an_error_event(make_stack: StackFactory) -> None:
+    stack = await make_stack(reaper_interval_s=60)
+    token = await stack.api_key()
+    fake = stack.fakes["a"]
+    fake.stream_for = lambda _: [b"data: one\n\n", b"data: two\n\n", b"data: [DONE]\n\n"]
+    fake.gate, fake.counters = (asyncio.Event(), 1), "frozen"
+    request = asyncio.create_task(stack.chat(token, "a", stream=True))
+    await until_busy(stack, "a")
+    await asyncio.sleep(0.2)  # the first event is on its way
+    stack.dispatch.silent.add(PORTS["a"])
+    await _check_now(stack, "a")
+    _long_ago(stack, "a")
+    await _check_now(stack, "a")
+    answer = await asyncio.wait_for(request, 5)
+    assert "data: one" in answer.text
+    assert "stopped responding" in answer.text
+    assert answer.text.rstrip().endswith("data: [DONE]")
+
+
+async def test_a_finished_request_counts_as_progress(make_stack: StackFactory) -> None:
+    stack = await make_stack(reaper_interval_s=60)
+    slow, gate = await _silent_while_serving(stack, counters="frozen")
+    _long_ago(stack, "a")
+    stack.container.manager.models["a"].finished_at = time.monotonic()
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "awake"
+    gate.set()
+    assert (await slow).status_code == 200
+
+
+async def test_a_silent_model_is_marked_down_once_its_requests_have_ended(
+    make_stack: StackFactory,
+) -> None:
+    """Running requests excuse the silence, however long; nothing else does."""
+    stack = await make_stack(reaper_interval_s=60)
+    token = await stack.api_key()
+    gate = asyncio.Event()
+    stack.fakes["a"].gate = (gate, 0)
+    slow = asyncio.create_task(stack.chat(token, "a"))
+    await until_busy(stack, "a")
+    stack.dispatch.silent.add(PORTS["a"])
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "awake"
+    gate.set()
+    assert (await slow).status_code == 200
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "down"
+
+
+async def test_an_idle_model_that_does_not_answer_is_marked_down(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(reaper_interval_s=60)
+    assert (await stack.chat(await stack.api_key(), "a")).status_code == 200
+    stack.dispatch.silent.add(PORTS["a"])
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "down"
+
+
+async def test_a_busy_model_that_refuses_the_connection_is_marked_down(
+    make_stack: StackFactory,
+) -> None:
+    """A stopped container refuses: no patience, whatever was running on it."""
+    stack = await make_stack(reaper_interval_s=60)
+    token = await stack.api_key()
+    gate = asyncio.Event()
+    stack.fakes["a"].gate = (gate, 0)
+    slow = asyncio.create_task(stack.chat(token, "a"))
+    await until_busy(stack, "a")
+    stack.dispatch.down.add(PORTS["a"])
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "down"
+    gate.set()
+    await slow
+
+
+async def test_checks_that_never_left_wakeful_do_not_mark_an_awake_model_down(
+    make_stack: StackFactory,
+) -> None:
+    """All connections in use (2026-12-21): that says nothing about the model, so it stays up."""
+    stack = await make_stack(reaper_interval_s=60)
+    assert (await stack.chat(await stack.api_key(), "a")).status_code == 200
+    stack.dispatch.pool_full.add(PORTS["a"])
+    await _check_now(stack, "a")
+    assert model_state(stack, "a") == "awake"
+    assert "a" not in _kinds(stack, "went_down")
+
+
+async def test_checks_that_never_left_wakeful_do_not_mark_a_sleeping_model_down(
+    make_stack: StackFactory,
+) -> None:
+    stack = await make_stack(reaper_interval_s=60)
+    stack.dispatch.pool_full.add(PORTS["a"])
+    await stack.container.manager._recheck_asleep(stack.container.manager.models["a"])
+    assert model_state(stack, "a") == "asleep"
+    assert "a" not in _kinds(stack, "went_down")
