@@ -15,7 +15,7 @@ import json
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import anyio
 import httpx
@@ -87,16 +87,31 @@ class _Interruptible:
         self._hung = asyncio.ensure_future(hung.wait())
 
     async def run[T](self, awaitable: Awaitable[T]) -> T:
-        """Return the work's result. On a stop or a hang, cancel it and raise instead."""
-        work = asyncio.ensure_future(awaitable)
+        """Return the work's result. On a stop or a hang, cancel it and raise instead.
+
+        The work is cancelled through an anyio scope, never ``Task.cancel()``: httpcore shields the
+        closing of an answer against the first only. A ``Task.cancel()`` that landed there (the
+        caller left just as the answer had been read) kept the connection for good, and enough of
+        them filled the pool: no request got through.
+        """
+        scope = anyio.CancelScope()
+
+        async def scoped() -> T | None:
+            with scope:
+                return await awaitable
+            return None  # cancelled: nobody reads this
+
+        work = asyncio.ensure_future(scoped())
+        taken = False
         try:
             await asyncio.wait({work, self._stop, self._hung}, return_when=asyncio.FIRST_COMPLETED)
             if not work.done():
                 raise _HungError if self._hung.done() else _StoppedError
-            return work.result()
+            taken = True
+            return cast("T", work.result())
         finally:
-            if not work.done():
-                work.cancel()  # closes the upstream connection, so vLLM drops the request
+            if not taken:  # nobody will get the result: end the work, close what it opened
+                scope.cancel()  # closes the upstream connection, so vLLM drops the request
                 work.add_done_callback(_close_late_answer)
 
     def close(self) -> None:

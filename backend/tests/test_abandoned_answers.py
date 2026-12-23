@@ -6,13 +6,16 @@ never closed: all 100 of the pool were taken, every health check timed out with 
 every model was marked down.
 """
 
+import asyncio
 import contextlib
 import json
 from typing import Any
 
 import httpx
 import pytest
+from httpcore._async.http11 import AsyncHTTP11Connection
 
+from llm_manager.api.routers.proxy import _Interruptible
 from tests.conftest import Stack, StackFactory, eventually
 
 
@@ -79,3 +82,46 @@ async def test_an_answer_nobody_reads_frees_its_connection_and_slot(
 
     await eventually(freed)
     assert (await stack.chat(token, "a")).status_code == 200  # the model is still served
+
+
+async def test_leaving_while_an_answer_closes_frees_its_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The caller leaves just as the answer has been read to the end, while it is closing."""
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        with contextlib.suppress(ConnectionError, asyncio.IncompleteReadError):
+            while True:
+                await reader.readuntil(b"\r\n\r\n")
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        writer.close()
+
+    server = await asyncio.start_server(answer, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+    client = httpx.AsyncClient(
+        limits=httpx.Limits(max_connections=1), timeout=httpx.Timeout(5, pool=1)
+    )
+    original = AsyncHTTP11Connection._response_closed
+    closing = asyncio.Event()
+
+    async def slow_close(self: AsyncHTTP11Connection) -> None:
+        monkeypatch.setattr(AsyncHTTP11Connection, "_response_closed", original)
+        closing.set()
+        await asyncio.sleep(0.05)
+        await original(self)
+
+    stop = _Interruptible(asyncio.Event(), asyncio.Event())
+    try:
+        response = await client.send(client.build_request("GET", url), stream=True)
+        monkeypatch.setattr(AsyncHTTP11Connection, "_response_closed", slow_close)
+        caller = asyncio.ensure_future(stop.run(response.aread()))
+        await closing.wait()
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await caller
+
+        assert (await client.get(url)).text == "ok"  # PoolTimeout when the connection leaked
+    finally:
+        stop.close()
+        await client.aclose()
+        server.close()
